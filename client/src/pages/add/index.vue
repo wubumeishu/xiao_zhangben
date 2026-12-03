@@ -1,0 +1,506 @@
+<!--
+  记一笔：PC 抽屉内 / 手机全屏
+  支出 / 收入 / 转账 切换
+  核心开关「同步到账户余额」默认开启
+  手机端：顶部切换 + 4 列分类网格 + 底部工具条 + 数字键盘
+-->
+<template>
+  <view class="add-page" :class="{ 'in-drawer': inDrawer, 'fullscreen': fullscreen }">
+    <!-- 类型切换 -->
+    <view class="type-seg">
+      <view
+        v-for="t in typeOptions"
+        :key="t.key"
+        class="type-seg-item"
+        :class="{ 'is-active': form.type === t.key }"
+        :style="form.type === t.key ? { background: t.color, color: '#FFFFFF', borderColor: t.color } : { color: t.color, borderColor: '#EAEDF2' }"
+        @click="onTypeChange(t.key)"
+      >
+        <text>{{ t.label }}</text>
+      </view>
+    </view>
+
+    <!-- 金额大字 -->
+    <view class="amount-display">
+      <text class="amount-symbol">¥</text>
+      <text class="amount-value">{{ displayAmount }}</text>
+    </view>
+
+    <!-- 同步开关 -->
+    <view class="sync-row">
+      <view class="sync-row-left">
+        <text class="sync-label">同步到账户余额</text>
+        <text v-if="!form.affectsAccount" class="sync-hint">仅补录历史流水，不增减账户余额</text>
+      </view>
+      <switch
+        :checked="form.affectsAccount"
+        style="transform: scale(0.8); transform-origin: right center;"
+        color="#2563EB"
+        @change="onSyncToggle"
+      />
+    </view>
+
+    <!-- 分类网格（4 列）—— 支出/收入 -->
+    <view v-if="form.type !== 'transfer'" class="cat-grid">
+      <view
+        v-for="c in filteredCategories"
+        :key="c.id"
+        class="cat-cell"
+        :class="{ 'is-selected': form.categoryId === c.id }"
+        @click="form.categoryId = c.id"
+      >
+        <view class="cat-cell-icon" :style="catIconStyle(c)">
+          <text>{{ c.icon }}</text>
+        </view>
+        <text class="cat-cell-name">{{ c.name }}</text>
+      </view>
+    </view>
+
+    <!-- 转账：源/目标账户 -->
+    <view v-if="form.type === 'transfer'" class="transfer-rows">
+      <view class="tr-row">
+        <text class="tr-label">从</text>
+        <picker :range="accountNames" @change="onTransferFromPick">
+          <view class="tr-picker">
+            <text :class="{ 'is-placeholder': !form.accountId }">{{ nameOf(form.accountId) || '选择转出账户' }}</text>
+            <text class="tr-picker-arrow">▾</text>
+          </view>
+        </picker>
+      </view>
+      <view class="tr-row">
+        <text class="tr-label">到</text>
+        <picker :range="accountNames" @change="onTransferToPick">
+          <view class="tr-picker">
+            <text :class="{ 'is-placeholder': !form.targetAccountId }">{{ nameOf(form.targetAccountId) || '选择转入账户' }}</text>
+            <text class="tr-picker-arrow">▾</text>
+          </view>
+        </picker>
+      </view>
+    </view>
+
+    <!-- 非转账：账户 + 日期 + 备注 -->
+    <view v-else class="meta-rows">
+      <view class="meta-row" @click="showAccountPicker = true">
+        <text class="meta-label">账户</text>
+        <text class="meta-value" :class="{ 'is-placeholder': !form.accountId }">{{ nameOf(form.accountId) || '请选择账户' }}</text>
+        <text class="meta-arrow">›</text>
+      </view>
+      <view class="meta-row" @click="showDatePicker = true">
+        <text class="meta-label">日期</text>
+        <text class="meta-value">{{ form.date }}</text>
+        <text class="meta-arrow">›</text>
+      </view>
+      <view class="meta-row">
+        <text class="meta-label">备注</text>
+        <input class="meta-input" v-model="form.note" placeholder="添加备注（可选）" placeholder-class="meta-input-ph" />
+      </view>
+    </view>
+
+    <!-- 数字键盘（纯数字输入，无常识外的运算符） -->
+    <view class="calc-keyboard">
+      <view class="calc-keys">
+        <view class="calc-key" @click="onKey('7')"><text>7</text></view>
+        <view class="calc-key" @click="onKey('8')"><text>8</text></view>
+        <view class="calc-key" @click="onKey('9')"><text>9</text></view>
+        <view class="calc-key is-action" @click="onKey('back')"><text>⌫</text></view>
+
+        <view class="calc-key" @click="onKey('4')"><text>4</text></view>
+        <view class="calc-key" @click="onKey('5')"><text>5</text></view>
+        <view class="calc-key" @click="onKey('6')"><text>6</text></view>
+        <view class="calc-key is-action" @click="onKey('00')"><text>00</text></view>
+
+        <view class="calc-key" @click="onKey('1')"><text>1</text></view>
+        <view class="calc-key" @click="onKey('2')"><text>2</text></view>
+        <view class="calc-key" @click="onKey('3')"><text>3</text></view>
+        <view class="calc-key is-action" @click="onKey('clear')"><text>C</text></view>
+
+        <view class="calc-key" @click="onKey('0')"><text>0</text></view>
+        <view class="calc-key" @click="onKey('.')"><text>.</text></view>
+        <view class="calc-key is-save" :class="{ 'is-disabled': !canSave }" @click="save"><text>✓ 保存</text></view>
+      </view>
+    </view>
+
+    <!-- 账户选择弹层 -->
+    <view v-if="showAccountPicker" class="mini-sheet-backdrop" @click="showAccountPicker = false">
+      <view class="mini-sheet" @click.stop>
+        <text class="mini-sheet-title">选择账户</text>
+        <view
+          v-for="a in accounts"
+          :key="a.id"
+          class="mini-sheet-item"
+          :class="{ 'is-active': form.accountId === a.id }"
+          @click="pickAccount(a.id)"
+        >
+          <text>{{ a.name }}</text>
+          <text v-if="form.accountId === a.id" class="mini-sheet-check">✓</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 日期选择弹层 -->
+    <view v-if="showDatePicker" class="mini-sheet-backdrop" @click="showDatePicker = false">
+      <view class="mini-sheet" @click.stop>
+        <text class="mini-sheet-title">选择日期</text>
+        <view class="mini-sheet-item date-pick-row">
+          <picker
+            mode="date"
+            :value="form.date"
+            @change="onDatePick"
+          >
+            <text style="font-size: 22px; font-weight: 700; color: #111827;">{{ form.date }}</text>
+          </picker>
+        </view>
+        <view class="mini-sheet-item" @click="form.date = todayStr(); showDatePicker = false">
+          <text style="color: #2563EB; font-size: 13px;">今天</text>
+        </view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script>
+import { ref, computed } from 'vue'
+import { useLedgerStore } from '../../store/ledger.js'
+
+export default {
+  name: 'AddPage',
+  props: {
+    inDrawer: { type: Boolean, default: false },
+    fullscreen: { type: Boolean, default: false },
+  },
+  emits: ['saved'],
+  setup(props, { emit }) {
+    const store = useLedgerStore()
+
+    const typeOptions = [
+      { key: 'expense', label: '支出', color: '#EF4444' },
+      { key: 'income', label: '收入', color: '#10B981' },
+      { key: 'transfer', label: '转账', color: '#2563EB' },
+    ]
+
+    const amountRaw = ref('0')
+    const form = ref({
+      type: 'expense',
+      categoryId: '',
+      accountId: store.activeAccounts[0] ? store.activeAccounts[0].id : '',
+      targetAccountId: store.activeAccounts[1] ? store.activeAccounts[1].id : '',
+      note: '',
+      date: todayStr(),
+      affectsAccount: true,
+    })
+
+    function todayStr() {
+      const d = new Date()
+      const y = d.getFullYear()
+      const m = String(d.getMonth() + 1).padStart(2, '0')
+      const day = String(d.getDate()).padStart(2, '0')
+      return y + '-' + m + '-' + day
+    }
+
+    const displayAmount = computed(() => {
+      try {
+        const v = parseFloat(amountRaw.value)
+        if (isNaN(v)) return '0.00'
+        return v.toFixed(2)
+      } catch (e) { return '0.00' }
+    })
+
+    const filteredCategories = computed(() => {
+      const type = form.value.type
+      return store.activeCategories
+        .filter(function (c) { return c.type === type })
+        .sort(function (a, b) { return (a.sort_order || 0) - (b.sort_order || 0) })
+    })
+
+    const accounts = computed(() => store.activeAccounts)
+    const accountNames = computed(() => accounts.value.map(function (a) { return a.name }))
+
+    function nameOf(id) {
+      const a = accounts.value.find(function (x) { return x.id === id })
+      return a ? a.name : ''
+    }
+
+    function catIconStyle(c) {
+      return { background: c.color + '18', color: c.color }
+    }
+
+    function onTypeChange(key) {
+      form.value.type = key
+      form.value.categoryId = ''
+      if (key === 'transfer') {
+        // 转账时保留两个账户
+      }
+    }
+
+    function onSyncToggle(e) {
+      form.value.affectsAccount = e.detail.value
+    }
+
+    function onTransferFromPick(e) {
+      const idx = e.detail.value
+      form.value.accountId = accounts.value[idx] ? accounts.value[idx].id : ''
+    }
+    function onTransferToPick(e) {
+      const idx = e.detail.value
+      form.value.targetAccountId = accounts.value[idx] ? accounts.value[idx].id : ''
+    }
+
+    function onKey(k) {
+      // 纯数字输入：0-9、.、00、back、clear
+      if (k === 'clear') { amountRaw.value = '0'; return }
+      if (k === 'back') {
+        const s = amountRaw.value
+        amountRaw.value = s.length > 1 ? s.slice(0, -1) : '0'
+        return
+      }
+      if (k === '00') {
+        if (amountRaw.value === '0') return
+        amountRaw.value += '00'
+        return
+      }
+      if (k === '.') {
+        if (amountRaw.value.indexOf('.') >= 0) return
+        if (amountRaw.value === '0') amountRaw.value = '0.'
+        else amountRaw.value += '.'
+        return
+      }
+      // 数字
+      if (amountRaw.value === '0') amountRaw.value = k
+      else amountRaw.value += k
+    }
+
+    const canSave = computed(() => {
+      const val = parseFloat(displayAmount.value)
+      if (isNaN(val) || val <= 0) return false
+      if (form.value.type === 'transfer') {
+        return !!form.value.accountId && !!form.value.targetAccountId &&
+          form.value.accountId !== form.value.targetAccountId
+      }
+      return !!form.value.categoryId
+    })
+
+    const showAccountPicker = ref(false)
+    const showDatePicker = ref(false)
+
+    function pickAccount(id) {
+      form.value.accountId = id
+      showAccountPicker.value = false
+    }
+    function onDatePick(e) {
+      form.value.date = e.detail.value
+      showDatePicker.value = false
+    }
+
+    async function save() {
+      if (!canSave.value) return
+      const val = parseFloat(displayAmount.value)
+      await store.createTransaction({
+        type: form.value.type,
+        amount: val,
+        category_id: form.value.type === 'transfer' ? null : form.value.categoryId,
+        account_id: form.value.accountId,
+        target_account_id: form.value.type === 'transfer' ? form.value.targetAccountId : null,
+        note: form.value.note,
+        occurred_at: new Date(form.value.date + 'T12:00:00').toISOString(),
+        affects_account: form.value.affectsAccount,
+      })
+      amountRaw.value = '0'
+      form.value.categoryId = ''
+      form.value.note = ''
+      emit('saved')
+      uni.showToast({ title: '已保存', icon: 'success' })
+    }
+
+    return {
+      typeOptions, amountRaw, form, displayAmount,
+      filteredCategories, accounts, accountNames,
+      onTypeChange, onSyncToggle, onTransferFromPick, onTransferToPick,
+      nameOf, catIconStyle, onKey, canSave, save,
+      showAccountPicker, showDatePicker,
+      pickAccount, onDatePick, todayStr,
+    }
+  },
+}
+</script>
+
+<style scoped>
+.add-page {
+  display: flex; flex-direction: column;
+  min-height: 100%;
+  background: #F7F8FA;
+  font-variant-numeric: tabular-nums;
+}
+.add-page.fullscreen { min-height: calc(100vh - 44px); }
+
+.type-seg {
+  display: flex; gap: 8px;
+  padding: 14px 16px 10px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #EAEDF2;
+}
+.type-seg-item {
+  flex: 1; text-align: center;
+  padding: 8px 0; border-radius: 8px;
+  font-size: 14px; font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  background: #FFFFFF;
+  border: 1px solid #EAEDF2;
+}
+/* 选中态颜色由模板内联 :style 按类型绑定（支出红/收入绿/转账蓝） */
+
+.amount-display {
+  display: flex; align-items: baseline; justify-content: center;
+  padding: 20px 16px 14px;
+  background: #FFFFFF;
+}
+.amount-symbol { font-size: 22px; color: #6B7280; font-weight: 600; }
+.amount-value {
+  font-size: 40px; font-weight: 700; color: #111827;
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px;
+  background: #FFFFFF;
+  border-top: 1px solid #EAEDF2;
+}
+.sync-row-left { display: flex; flex-direction: column; gap: 3px; }
+.sync-label { font-size: 13px; color: #374151; font-weight: 500; }
+.sync-hint { font-size: 11px; color: #F59E0B; }
+
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding: 14px 16px;
+  background: #FFFFFF;
+  border-top: 1px solid #EAEDF2;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.cat-cell {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 8px 4px; border-radius: 10px;
+  cursor: pointer;
+  border: 2px solid transparent;
+}
+.cat-cell:active { background: #F7F8FA; }
+.cat-cell.is-selected { border-color: #2563EB; background: #EFF6FF; }
+.cat-cell-icon {
+  width: 36px; height: 36px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px;
+}
+.cat-cell-name { font-size: 11px; color: #6B7280; }
+.cat-cell.is-selected .cat-cell-name { color: #1D4ED8; font-weight: 600; }
+
+.transfer-rows {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 16px;
+  background: #FFFFFF;
+  border-top: 1px solid #EAEDF2;
+}
+.tr-row { display: flex; align-items: center; gap: 10px; }
+.tr-label { font-size: 13px; color: #6B7280; width: 20px; }
+.tr-picker {
+  flex: 1;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 12px;
+  background: #F7F8FA;
+  border: 1px solid #EAEDF2;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.tr-picker text { font-size: 13px; color: #111827; }
+.tr-picker .is-placeholder { color: #9CA3AF; }
+.tr-picker-arrow { font-size: 10px; color: #9CA3AF; }
+
+.meta-rows {
+  display: flex; flex-direction: column;
+  background: #FFFFFF;
+  border-top: 1px solid #EAEDF2;
+}
+.meta-row {
+  display: flex; align-items: center;
+  padding: 11px 16px;
+  border-bottom: 1px solid #F7F8FA;
+  gap: 10px;
+}
+.meta-row:last-child { border-bottom: none; }
+.meta-label { font-size: 13px; color: #6B7280; width: 36px; flex-shrink: 0; }
+.meta-value { font-size: 13px; color: #111827; flex: 1; }
+.meta-value.is-placeholder { color: #9CA3AF; }
+.meta-arrow { font-size: 14px; color: #D1D5DB; }
+.meta-input {
+  flex: 1; font-size: 13px; color: #111827;
+  background: transparent; border: none;
+}
+.meta-input-ph { color: #D1D5DB; font-size: 13px; }
+
+.calc-keyboard {
+  padding: 10px 12px 14px;
+  background: #FFFFFF;
+  border-top: 1px solid #EAEDF2;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.calc-keys {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+.calc-key {
+  min-height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  background: #F7F8FA;
+  border-radius: 10px;
+  font-size: 20px; font-weight: 600; color: #111827;
+  cursor: pointer;
+  user-select: none;
+}
+.calc-key:active { background: #EAEDF2; }
+.calc-key.is-action {
+  background: #FFFFFF;
+  border: 1px solid #EAEDF2;
+  color: #6B7280;
+  font-size: 17px;
+}
+.calc-key.is-save {
+  background: #2563EB;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 700;
+  grid-column: span 2;
+}
+.calc-key.is-save:active { background: #1D4ED8; }
+/* 保存不可用时置灰 */
+.calc-key.is-save.is-disabled { background: #D1D5DB; cursor: not-allowed; }
+
+.mini-sheet-backdrop {
+  position: fixed; inset: 0; z-index: 300;
+  background: rgba(17,24,39,0.35);
+  display: flex; align-items: flex-end;
+}
+.mini-sheet {
+  width: 100%;
+  background: #FFFFFF;
+  border-radius: 16px 16px 0 0;
+  padding: 14px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.mini-sheet-title { font-size: 14px; font-weight: 700; color: #111827; margin-bottom: 10px; }
+.mini-sheet-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 11px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px; color: #111827;
+}
+.mini-sheet-item:active { background: #F7F8FA; }
+.mini-sheet-item.is-active { background: #EFF6FF; }
+.mini-sheet-check { color: #2563EB; font-weight: 700; }
+.date-pick-row { justify-content: center; padding: 14px; }
+</style>

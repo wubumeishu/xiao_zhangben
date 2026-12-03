@@ -1,0 +1,24 @@
+# 依赖 / 构建产物
+node_modules/
+client/dist/
+server/.venv/
+**/__pycache__/
+*.pyc
+
+# 本地数据库与运行时日志（dev-only，不入库）
+server/dev.db
+server/dev.db-shm
+server/dev.db-wal
+server/*.log
+server/sync-uvicorn.log
+server/sync-uvicorn.err.log
+server/uvicorn*.log
+server/uvicorn*.err.log
+
+# 环境
+.env
+
+# 杂项
+%SystemDrive%/
+.DS_Store
+*.local

@@ -1,0 +1,783 @@
+<!--
+  响应式主壳（唯一启动页）
+  PC (>=768px)：220px 左侧导航 + 内容区 + 右上「+ 记一笔」按钮 -> 420px 右侧抽屉
+  手机 (<768px)：底部 4 Tab（明细/报表/账户/我的）+ 中央「+」FAB -> 全屏记一笔页
+-->
+<template>
+  <view class="shell" :class="{ 'is-desktop': isDesktop }">
+    <!-- ===== PC 左侧导航 ===== -->
+    <view v-if="isDesktop" class="sidebar">
+      <view class="sidebar-brand">
+        <view class="brand-mark"><text>¥</text></view>
+        <text class="brand-name">小账本</text>
+      </view>
+
+      <view class="ledger-switch" @click="showLedgerSheet = true">
+        <text class="ledger-switch-label">{{ activeLedgerName }}</text>
+        <text class="ledger-switch-arrow">▾</text>
+      </view>
+
+      <view class="nav-list">
+        <view
+          v-for="n in navItems"
+          :key="n.key"
+          class="nav-item"
+          :class="{ 'is-active': active === n.key }"
+          @click="switchPage(n.key)"
+        >
+          <view class="nav-icon"><text>{{ n.icon }}</text></view>
+          <text class="nav-label">{{ n.label }}</text>
+        </view>
+      </view>
+
+      <view class="sidebar-foot">
+        <view class="sync-pill" :class="{ 'is-authed': auth.isLoggedIn, 'has-conflict': syncState.conflicts > 0 }" @click="onSyncPillClick">
+          <view class="sync-pill-row">
+            <view class="sync-dot" :class="{ 'sync-dot-authed': auth.isLoggedIn, 'sync-dot-busy': syncState.syncing && auth.isLoggedIn }"></view>
+            <text class="sync-name" :title="syncPillText">{{ syncPillText }}</text>
+          </view>
+          <text v-if="auth.isLoggedIn && syncState.conflicts > 0" class="sync-conflict-badge" @click.stop="openConflictModal">有 {{ syncState.conflicts }} 条差异待处理</text>
+          <view v-if="auth.isLoggedIn && syncState.conflicts === 0" class="sync-actions">
+            <text v-if="syncState.failed" class="sync-substatus failed" @click.stop="manualSync">同步失败（{{ syncState.failReason || '点击重试' }}）</text>
+            <text v-else class="sync-substatus">{{ syncState.syncing ? '同步中...' : '已同步' }}</text>
+            <view class="sync-now-btn" @click.stop="manualSync"><text>立即同步</text></view>
+          </view>
+        </view>
+        <view class="quick-entry"" @click="showCategoryManager = true">
+          <view class="qe-icon"><text>⚙</text></view>
+          <text class="quick-entry-label">分类管理</text>
+        </view>
+        <view class="quick-entry" @click="showTypeMgr = true">
+          <view class="qe-icon"><text>💳</text></view>
+          <text class="quick-entry-label">账户类型</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ===== 内容区 ===== -->
+    <view class="content">
+      <!-- 手机：非 Tab 页（流水/预算独立页）显示返回栏 -->
+      <view v-if="!isDesktop && !isTabPage(active)" class="mobile-backbar">
+        <view class="backbar-btn" @click="goBack"><text>← 返回</text></view>
+        <text class="backbar-title">{{ activePageTitle }}</text>
+        <view class="backbar-spacer"></view>
+      </view>
+
+      <!-- 手机顶栏（Tab 页时显示） -->
+      <view v-if="!isDesktop && isTabPage(active)" class="mobile-topbar">
+        <text class="mobile-title">{{ activePageTitle }}</text>
+        <view class="mobile-quick" @click="showLedgerSheet = true">
+          <text class="mobile-quick-label">{{ activeLedgerName }}</text>
+          <text class="mobile-quick-arrow">▾</text>
+        </view>
+      </view>
+
+      <!-- PC：右上「+ 记一笔」按钮 -->
+      <view v-if="isDesktop" class="fab-desktop" @click="drawerOpen = true">
+        <text class="fab-desktop-plus">＋</text>
+        <text class="fab-desktop-label">记一笔</text>
+      </view>
+
+      <!-- 页面内容 -->
+      <scroll-view class="page-host" scroll-y :style="pageHostStyle">
+        <OverviewPage
+          v-if="active === 'overview'"
+          @view-all="switchPage('transactions')"
+        />
+        <TransactionsPage v-else-if="active === 'transactions'" />
+        <BudgetPage v-else-if="active === 'budget'" />
+        <!-- 报表 Tab：内含 报表 / 预算 双子 Tab（手机端预算入口） -->
+        <template v-else-if="active === 'reports'">
+          <view class="sub-tab-bar">
+            <view
+              class="sub-tab"
+              :class="{ 'is-active': reportsSubTab === 'report' }"
+              @click="reportsSubTab = 'report'"
+            >
+              <text>报表</text>
+            </view>
+            <view
+              class="sub-tab"
+              :class="{ 'is-active': reportsSubTab === 'budget' }"
+              @click="reportsSubTab = 'budget'"
+            >
+              <text>预算</text>
+            </view>
+          </view>
+          <ReportsPage v-if="reportsSubTab === 'report'" />
+          <BudgetPage v-else />
+        </template>
+        <AccountsPage v-else-if="active === 'accounts'" />
+        <template v-else-if="active === 'mine'">
+          <MinePage
+            @open-ledger-sheet="showLedgerSheet = true"
+            @open-category-mgr="showCategoryManager = true"
+            @open-type-mgr="showTypeMgr = true"
+            @open-auth="showAuthModal = true"
+            @open-conflict="openConflictModal"
+          />
+          <LocalBackup />
+        </template>
+        <!-- 手机全屏「记一笔」（覆盖 TabBar） -->
+        <template v-if="!isDesktop && active === 'add'">
+          <view class="mobile-add-backbar">
+            <view class="backbar-btn" @click="switchPage('overview')"><text>← 返回</text></view>
+            <text class="backbar-title">记一笔</text>
+            <view class="backbar-close" @click="drawerOpen = false; switchPage('overview')"><text>✕</text></view>
+          </view>
+          <AddPage :fullscreen="true" @saved="onAddSaved" />
+        </template>
+      </scroll-view>
+
+      <!-- PC：右侧 420px 抽屉（记一笔） -->
+      <view v-if="isDesktop" class="drawer-backdrop" :class="{ 'is-open': drawerOpen }" @click="drawerOpen = false">
+        <view class="drawer" @click.stop>
+          <view class="drawer-head">
+            <text class="drawer-title">记一笔</text>
+            <view class="drawer-close" @click="drawerOpen = false"><text>✕</text></view>
+          </view>
+          <view class="drawer-body">
+            <AddPage :inDrawer="true" @saved="onAddSaved" />
+          </view>
+        </view>
+      </view>
+
+      <!-- 手机：底部 4 Tab + 中央凸起 FAB（记一笔入口） -->
+      <view v-if="!isDesktop && active !== 'add'" class="tabbar">
+        <view
+          v-for="t in tabItems"
+          :key="t.key"
+          class="tabbar-item"
+          :class="{ 'is-active': active === t.key, 'is-center': t.center }"
+          @click="t.center ? switchPage('add') : switchPage(t.key)"
+        >
+          <view v-if="t.center" class="cta-fab">
+            <text class="cta-fab-plus">＋</text>
+          </view>
+          <template v-else>
+            <view class="tabbar-icon"><text>{{ t.icon }}</text></view>
+            <text class="tabbar-label">{{ t.label }}</text>
+          </template>
+        </view>
+      </view>
+
+      
+
+      <!-- 账本管理弹层（新建/重命名/切换/删除） -->
+      <view v-if="showLedgerSheet" class="sheet-backdrop" @click="showLedgerSheet = false">
+        <LedgerManager @close="showLedgerSheet = false" @switched="onLedgerSwitched" />
+      </view>
+
+      <!-- 分类管理弹层（新建/编辑/删除 + emoji + 颜色） -->
+      <view v-if="showCategoryManager" class="sheet-backdrop" @click="showCategoryManager = false">
+        <CategoryManager @close="showCategoryManager = false" />
+      </view>
+
+      <!-- 账户类型管理弹层（与分类管理同构） -->
+      <view v-if="showTypeMgr" class="sheet-backdrop" @click="showTypeMgr = false">
+        <AccountTypeManager @close="showTypeMgr = false" />
+      </view>
+
+      <!-- 登录 / 注册弹层（账号体系，Local-First 不阻塞） -->
+      <view v-if="showAuthModal" class="sheet-backdrop" @click="showAuthModal = false">
+        <AuthModal @close="showAuthModal = false" />
+      </view>
+
+      <!-- PC 侧栏点击已登录状态：查看账号 / 退出 -->
+      <view v-if="showAccountInfo" class="sheet-backdrop" @click="showAccountInfo = false">
+        <view class="account-info-sheet" @click.stop>
+          <view class="account-info-head"><text class="account-info-title">账号信息</text><view class="account-info-close" @click="showAccountInfo = false"><text>✕</text></view></view>
+          <view v-if="auth.user" class="account-info-body">
+            <text class="account-info-name">{{ auth.user.username || auth.user.email }}</text>
+            <text class="account-info-sub">{{ auth.user.email || '未绑定邮箱' }}</text>
+            <text class="account-info-tag">已登录（同步功能待开启）</text>
+          </view>
+          <view class="account-info-actions">
+            <view class="account-info-btn" @click="confirmLogout"><text>退出登录</text></view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 差异清单弹窗（冲突三选一） -->
+      <view v-if="showConflictModal" class="sheet-backdrop" @click="showConflictModal = false">
+        <MergeLedgerModal
+      v-if="showMergeModal"
+      :info="mergeInfo"
+      :userId="String(currentUserId() || '')"
+      @close="showMergeModal = false; refreshSyncState()"
+    />
+    <ConflictModal
+          :userId="currentUserId()"
+          :ledgerStore="store"
+          :authStore="auth"
+          @close="showConflictModal = false"
+          @resolved="onConflictResolved"
+        />
+      </view>
+    </view>
+  </view>
+</template>
+
+<script>
+import { ref, computed, watch } from 'vue'
+import { useLedgerStore } from '../../store/ledger.js'
+import { useAuthStore } from '../../store/auth.js'
+import OverviewPage from '../overview/index.vue'
+import TransactionsPage from '../transactions/index.vue'
+import BudgetPage from '../budget/index.vue'
+import ReportsPage from '../reports/index.vue'
+import AccountsPage from '../accounts/index.vue'
+import AddPage from '../add/index.vue'
+import MinePage from '../mine/index.vue'
+import LedgerManager from '../../components/ledger-manager.vue'
+import CategoryManager from '../../components/category-manager.vue'
+import LocalBackup from '../../components/local-backup.vue'
+import AccountTypeManager from '../../components/account-type-manager.vue'
+import AuthModal from '../../components/auth-modal.vue'
+import ConflictModal from '../../components/conflict-modal.vue'
+import MergeLedgerModal from '../../components/merge-ledger-modal.vue'
+import { readConflicts, runSync, resolveConflict, scheduleSync, onOnlineSync, onSyncStateChange, isSyncing as __isSyncingNow, lastSyncFailed, lastSyncFailReason, getPendingMerge } from '../../services/syncEngine.js'
+import { onLedgerDirty } from '../../store/ledger.js'
+
+const BREAKPOINT = 768
+
+export default {
+  components: {
+    OverviewPage, TransactionsPage, BudgetPage, ReportsPage,
+    AccountsPage, AddPage, MinePage,
+    LedgerManager, CategoryManager, LocalBackup, AccountTypeManager, AuthModal, ConflictModal, MergeLedgerModal,
+  },
+  setup() {
+    const store = useLedgerStore()
+    const auth = useAuthStore()
+    // store.init() 已在 App.vue onLaunch 调用过；这里再调一次是幂等的（initialized 标记）
+    store.init()
+    // 认证 store：从 localStorage 恢复登录态（Local-First，失败静默）
+    // initAuth 在下方同步接线块中统一调用（确保 refreshSyncState 等已声明）
+
+    const isDesktop = ref(typeof window !== 'undefined' ? window.innerWidth >= BREAKPOINT : true)
+    const active = ref('overview')
+    const reportsSubTab = ref('report') // 'report' | 'budget'
+    const drawerOpen = ref(false)
+    const showLedgerSheet = ref(false)
+    const showCategoryManager = ref(false)
+    const showTypeMgr = ref(false)
+    const showAuthModal = ref(false)
+    const showAccountInfo = ref(false)
+    const showConflictModal = ref(false)
+    const SYNC_DEBUG_UI = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.DEV === true) ||
+      (typeof globalThis !== 'undefined' && globalThis.__XZB_DEBUG_REQUEST_URL__ === true)
+    const showMergeModal = ref(false)
+    const mergeInfo = ref({})
+    // 同步状态（纯本地 / 同步中 / 已同步 / 有 N 条差异）
+    const syncState = ref({ syncing: false, conflicts: 0, lastSynced: false, failed: false, failReason: '' })
+    function currentUserId() { return auth.user && auth.user.id ? auth.user.id : null }
+      function refreshMerge() {
+        const pm = getPendingMerge()
+        mergeInfo.value = pm || {}
+        const open = !!(pm && pm.localLedgerId)
+        showMergeModal.value = open
+        if (open) console.log('[sync] 触发融合弹窗', pm)
+      }
+      function refreshSyncState() {
+        const uid = currentUserId()
+        const before = syncState.value.conflicts || 0
+        syncState.value.syncing = !auth.isLoggedIn ? false : __isSyncingNow()
+        syncState.value.conflicts = uid ? readConflicts(uid).length : 0
+        syncState.value.lastSynced = auth.isLoggedIn
+        syncState.value.failed = lastSyncFailed()
+        syncState.value.failReason = lastSyncFailReason()
+        refreshMerge()
+        // Bug 1.4：同步结束且出现「新」冲突 -> 自动弹出差异清单
+        if (syncState.value.conflicts > 0 && syncState.value.conflicts > before) {
+          if (!showConflictModal.value) {
+            showConflictModal.value = true
+            console.log('[sync] 检测到新冲突，自动弹出差异清单', syncState.value.conflicts)
+          }
+        }
+      }
+    let _unsubSync = null
+    function onSyncStateChangeLocal(fn) {
+      return onSyncStateChange(fn)
+    }
+
+    const navItems = [
+      { key: 'overview', label: '概览', icon: '▦' },
+      { key: 'transactions', label: '流水', icon: '≡' },
+      { key: 'budget', label: '预算', icon: '◔' },
+      { key: 'reports', label: '报表', icon: '▤' },
+      { key: 'accounts', label: '账户', icon: '◈' },
+    ]
+
+    const tabItems = [
+      { key: 'overview', label: '明细', icon: '▦' },
+      { key: 'reports', label: '报表', icon: '▤' },
+      { key: 'add', label: '', icon: '', center: true },
+      { key: 'accounts', label: '账户', icon: '◈' },
+      { key: 'mine', label: '我的', icon: '☰' },
+    ]
+
+    const pageHostStyle = computed(() => {
+      if (isDesktop.value) return { paddingBottom: '0' }
+      if (active.value === 'add') return { paddingBottom: '0' }
+      return { paddingBottom: '80px' }
+    })
+
+    const activeLedgerName = computed(() => {
+      const l = store.activeLedger
+      return l ? l.name : '默认账本'
+    })
+    const activeLedgerId = computed(() => store.activeLedgerId)
+    const activePageTitle = computed(() => {
+      const map = {
+        overview: '明细', transactions: '流水', budget: '预算',
+        reports: '报表', accounts: '账户', add: '记一笔', mine: '我的',
+      }
+      return map[active.value] || '小账本'
+    })
+
+    const ledgers = computed(() => store.ledgers.filter((l) => l.deleted_at == null))
+
+    function switchPage(key) {
+      active.value = key
+      drawerOpen.value = false
+    }
+    // 判断当前 active 是否是底部 Tab 页（非 Tab 页显示返回栏）
+    const TAB_KEYS = ['overview', 'reports', 'accounts', 'mine']
+    function isTabPage(key) {
+      return TAB_KEYS.includes(key)
+    }
+    function goBack() {
+      // 返回到明细（首页）
+      active.value = 'overview'
+    }
+
+    function onLedgerSwitched(id) {
+      // 切换后全局数据自动刷新（computed 基于 store.activeLedgerId）
+      showLedgerSheet.value = false
+    }
+    function manualSync() {
+      const uid = currentUserId()
+      if (!uid) return
+      runSync(auth, store, uid).then(() => refreshSyncState()).catch(() => {})
+    }
+    function openConflictModal() {
+      showConflictModal.value = true
+      refreshSyncState()
+    }
+    const syncPillText = computed(() => {
+      if (!auth.isLoggedIn) return '纯本地模式 · 点击登录'
+      const u = auth.user
+      const name = u ? (u.username || u.email) : '已登录'
+      if (syncState.value.conflicts > 0) return name
+      return name
+    })
+    function onSyncPillClick() {
+      if (!auth.isLoggedIn) { showAuthModal.value = true; return }
+      if (syncState.value.conflicts > 0) { openConflictModal(); return }
+      showAccountInfo.value = true
+    }
+    async function onConflictResolved(table, id) {
+      // 由 ConflictModal 调 resolveConflict；这里刷新状态
+      refreshSyncState()
+    }
+    function confirmLogout() {
+      uni.showModal({
+        title: '退出登录',
+        content: '退出后本地账本与流水数据保留，仅清除登录态。确定？',
+        confirmText: '退出',
+        confirmColor: '#EF4444',
+        success: (res) => {
+          if (res.confirm) {
+            auth.logout()
+            showAccountInfo.value = false
+            syncState.value = { syncing: false, conflicts: 0, lastSynced: false }
+            uni.showToast({ title: '已退出（本地数据保留）', icon: 'none' })
+          }
+        },
+      })
+    }
+    function onAddSaved() {
+      // PC 抽屉保存后自动关闭
+      drawerOpen.value = false
+      // 手机全屏保存后回到明细
+      if (!isDesktop.value) active.value = 'overview'
+    }
+
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('resize', () => {
+        isDesktop.value = window.innerWidth >= BREAKPOINT
+      })
+    }
+
+
+    // ---- 同步引擎接线（所有声明之后）----
+    _unsubSync = onSyncStateChangeLocal(() => refreshSyncState())
+    onLedgerDirty(() => {
+      const uid = currentUserId()
+      if (uid && auth.isLoggedIn) scheduleSync(auth, store, uid)
+    })
+    watch(() => auth.isLoggedIn, (val) => {
+      refreshSyncState()
+      if (val) {
+        const uid = currentUserId()
+        if (uid) scheduleSync(auth, store, uid, true)
+      } else {
+        syncState.value = { syncing: false, conflicts: 0, lastSynced: false }
+      }
+    })
+    // 网络恢复 -> 立即同步
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('online', () => onOnlineSync(auth, store, currentUserId()))
+    }
+    // 启动时：已登录则触发一次静默同步
+    auth.initAuth().then(() => {
+      refreshSyncState()
+      if (auth.isLoggedIn) scheduleSync(auth, store, currentUserId(), true)
+    }).catch(() => {})
+
+    return {
+      isDesktop, active, drawerOpen, auth,
+      showLedgerSheet, showCategoryManager, showTypeMgr, showAuthModal, showAccountInfo, showConflictModal,
+      syncState, manualSync, openConflictModal, onConflictResolved,
+      syncPillText, onSyncPillClick,
+      showMergeModal, mergeInfo,
+      navItems, tabItems,
+      pageHostStyle,
+      activeLedgerName, activeLedgerId, activePageTitle,
+      ledgers,
+      switchPage, onLedgerSwitched, onAddSaved, confirmLogout,
+      reportsSubTab, isTabPage, goBack,
+    }
+  },
+}
+</script>
+
+<style scoped>
+.shell { display: flex; min-height: 100vh; background: #F7F8FA; }
+
+/* ===== PC 左侧导航（220px） ===== */
+.sidebar {
+  width: 220px; flex-shrink: 0;
+  background: #FFFFFF;
+  border-right: 1px solid #EAEDF2;
+  display: flex; flex-direction: column;
+  position: sticky; top: 0; height: 100vh;
+}
+.sidebar-brand { display: flex; align-items: center; gap: 10px; padding: 18px 20px 12px; }
+.brand-mark {
+  width: 34px; height: 34px; border-radius: 9px;
+  background: #2563EB; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px; font-weight: 700;
+}
+.brand-name { font-size: 15px; font-weight: 700; color: #111827; }
+
+.ledger-switch {
+  margin: 6px 16px 10px; padding: 8px 12px;
+  border-radius: 8px; background: #F7F8FA;
+  border: 1px solid #EAEDF2;
+  display: flex; align-items: center; justify-content: space-between;
+  cursor: pointer;
+}
+.ledger-switch:active { background: #EFF2F7; }
+.ledger-switch-label { font-size: 13px; color: #374151; font-weight: 600; }
+.ledger-switch-arrow { font-size: 11px; color: #9CA3AF; }
+
+.nav-list { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 4px 12px; overflow-y: auto; }
+.nav-item {
+  display: flex; align-items: center; gap: 11px;
+  padding: 9px 12px; border-radius: 8px;
+  cursor: pointer; color: #4B5563;
+}
+.nav-item .nav-icon {
+  width: 30px; height: 30px; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; color: #6B7280; background: #F7F8FA;
+}
+.nav-label { font-size: 14px; font-weight: 500; flex: 1; }
+.nav-item:active { background: #F7F8FA; }
+.nav-item.is-active { background: #EFF6FF; }
+.nav-item.is-active .nav-icon { background: #2563EB; color: #fff; }
+.nav-item.is-active .nav-label { color: #1D4ED8; font-weight: 600; }
+
+.sidebar-foot { padding: 10px 12px; border-top: 1px solid #EAEDF2; display: flex; flex-direction: column; gap: 4px; }
+.sync-pill {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 8px 12px; border-radius: 12px;
+  background: #F7F8FA; border: 1px solid #EAEDF2;
+  cursor: pointer; position: relative;
+}
+.sync-pill:active { background: #EFF2F7; }
+.sync-pill-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: #10B981; flex-shrink: 0; }
+.sync-dot.sync-dot-authed { background: #2563EB; }
+.sync-name {
+  font-size: 13px; color: #374151; font-weight: 600; flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sync-pill.is-authed .sync-name { color: #111827; }
+.sync-status {
+  font-size: 11px; color: #9CA3AF; line-height: 1.3;
+}
+.sync-pill.is-authed .sync-status { color: #2563EB; }
+/* PC 账号信息弹层 */
+.account-info-sheet {
+  width: 320px; max-width: 92vw;
+  background: #FFFFFF; border-radius: 14px; padding: 16px;
+  box-shadow: 0 8px 28px rgba(17,24,39,.12);
+}
+.account-info-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.account-info-title { font-size: 15px; font-weight: 700; color: #111827; }
+.account-info-close { width: 28px; height: 28px; border-radius: 8px; background: #F7F8FA; color: #6B7280; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; }
+.account-info-body { display: flex; flex-direction: column; gap: 4px; padding: 12px; background: #F7F8FA; border-radius: 10px; margin-bottom: 12px; }
+.account-info-name { font-size: 15px; font-weight: 700; color: #111827; }
+.account-info-sub { font-size: 12px; color: #6B7280; }
+.account-info-tag { font-size: 11px; color: #2563EB; background: #EFF6FF; padding: 2px 8px; border-radius: 8px; align-self: flex-start; margin-top: 4px; }
+.account-info-actions { display: flex; flex-direction: column; gap: 8px; }
+.account-info-btn { padding: 10px; text-align: center; background: #FEF2F2; color: #EF4444; font-size: 13px; font-weight: 600; border-radius: 8px; cursor: pointer; }
+.account-info-btn:active { background: #FECACA; }
+.quick-entry {
+  display: flex; align-items: center; gap: 9px;
+  padding: 7px 10px; border-radius: 8px; cursor: pointer; color: #6B7280; font-size: 13px;
+}
+.quick-entry:active { background: #F7F8FA; }
+.qe-icon {
+  width: 26px; height: 26px; border-radius: 7px; background: #F7F8FA;
+  display: flex; align-items: center; justify-content: center; font-size: 13px;
+}
+
+/* ===== 内容区 ===== */
+.content { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.page-host { flex: 1; height: 100vh; }
+
+/* PC：右上「+ 记一笔」浮动按钮 */
+.fab-desktop {
+  position: fixed; top: 20px; right: 24px; z-index: 50;
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 18px 9px 14px;
+  background: #2563EB; color: #fff;
+  border-radius: 22px;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+  cursor: pointer;
+}
+.fab-desktop:active { background: #1D4ED8; }
+.fab-desktop-plus { font-size: 18px; font-weight: 700; line-height: 1; }
+.fab-desktop-label { font-size: 14px; font-weight: 600; }
+
+/* PC：右侧 420px 抽屉 */
+.drawer-backdrop {
+  position: fixed; inset: 0; z-index: 100;
+  background: transparent; pointer-events: none;
+}
+.drawer-backdrop.is-open { background: rgba(17, 24, 39, 0.25); pointer-events: auto; }
+.drawer {
+  position: absolute; right: 0; top: 0; bottom: 0;
+  width: 420px;
+  background: #FFFFFF;
+  border-left: 1px solid #EAEDF2;
+  box-shadow: -8px 0 24px rgba(17, 24, 39, 0.08);
+  transform: translateX(100%);
+  transition: transform 0.25s ease;
+  display: flex; flex-direction: column;
+}
+.drawer-backdrop.is-open .drawer { transform: translateX(0); }
+.drawer-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px; border-bottom: 1px solid #EAEDF2;
+}
+.drawer-title { font-size: 16px; font-weight: 700; color: #111827; }
+.drawer-close {
+  width: 30px; height: 30px; border-radius: 8px;
+  background: #F7F8FA; color: #6B7280;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 13px;
+}
+.drawer-close:active { background: #EAEDF2; }
+.drawer-body { flex: 1; overflow-y: auto; }
+
+/* ===== 手机顶栏 ===== */
+.mobile-backbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #EAEDF2;
+  position: sticky; top: 0; z-index: 10;
+}
+.backbar-btn {
+  font-size: 14px;
+  color: #2563EB;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 10px;
+  background: #EFF6FF;
+  border-radius: 8px;
+  min-width: 60px;
+}
+.backbar-title { font-size: 15px; font-weight: 700; color: #111827; }
+.backbar-spacer { width: 60px; }
+
+.mobile-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px;
+  background: #FFFFFF; border-bottom: 1px solid #EAEDF2;
+  position: sticky; top: 0; z-index: 10;
+}
+.mobile-title { font-size: 17px; font-weight: 700; color: #111827; }
+.mobile-quick {
+  display: flex; align-items: center; gap: 4px;
+  padding: 5px 10px;
+  background: #F7F8FA; border: 1px solid #EAEDF2; border-radius: 16px;
+  cursor: pointer;
+}
+.mobile-quick-label { font-size: 12px; color: #374151; font-weight: 600; }
+.mobile-quick-arrow { font-size: 10px; color: #9CA3AF; }
+
+/* ===== 手机底部 TabBar ===== */
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  height: 60px;
+  background: #FFFFFF;
+  border-top: 1px solid #EAEDF2;
+  display: flex; align-items: stretch;
+  z-index: 20;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+.tabbar-item {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px;
+  cursor: pointer; color: #9CA3AF;
+}
+.tabbar-icon { font-size: 18px; }
+.tabbar-label { font-size: 10px; }
+.tabbar-item.is-active { color: #2563EB; }
+.tabbar-item.is-active .tabbar-label { font-weight: 600; }
+.tabbar-item.is-center { flex: 1.15; position: relative; }
+
+/* 手机全屏记一笔：顶部返回栏 */
+.mobile-add-backbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #EAEDF2;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.backbar-btn {
+  font-size: 14px;
+  color: #2563EB;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 10px;
+  background: #EFF6FF;
+  border-radius: 8px;
+}
+.backbar-title { font-size: 15px; font-weight: 700; color: #111827; }
+.backbar-close {
+  width: 30px; height: 30px;
+  display: flex; align-items: center; justify-content: center;
+  background: #F7F8FA;
+  border-radius: 8px;
+  color: #6B7280;
+  cursor: pointer;
+  font-size: 13px;
+}
+.cta-fab {
+  width: 48px; height: 48px; border-radius: 50%;
+  background: #2563EB;
+  margin-top: -18px;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35), 0 0 0 4px #FFFFFF;
+}
+.cta-fab-plus { font-size: 26px; color: #fff; font-weight: 700; line-height: 1; }
+
+/* ===== 弹层 ===== */
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 200;
+  background: rgba(17, 24, 39, 0.35);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.is-desktop .sheet-backdrop { align-items: center; }
+.sheet {
+  width: 100%; max-width: 380px;
+  background: #FFFFFF;
+  border-radius: 16px 16px 0 0;
+  padding: 16px;
+  max-height: 70vh; overflow-y: auto;
+}
+.is-desktop .sheet { border-radius: 14px; width: 320px; }
+.sheet-wide { width: 100%; max-width: 480px; }
+.sheet-title { font-size: 15px; font-weight: 700; color: #111827; margin-bottom: 12px; }
+.sheet-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: 10px;
+  cursor: pointer; border: 1px solid transparent;
+}
+.sheet-item:active { background: #F7F8FA; }
+.sheet-item.is-active { background: #EFF6FF; border-color: #BFDBFE; }
+.sheet-item-icon { font-size: 20px; }
+.sheet-item-name { font-size: 14px; color: #111827; font-weight: 500; flex: 1; }
+.sheet-item-tag {
+  font-size: 10px; color: #2563EB;
+  background: #EFF6FF; padding: 2px 6px; border-radius: 4px;
+}
+.sheet-create {
+  margin-top: 10px; padding: 10px;
+  text-align: center;
+  color: #2563EB; font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  border: 1px dashed #BFDBFE; border-radius: 10px;
+}
+.sheet-close {
+  margin-top: 12px; padding: 10px;
+  text-align: center;
+  color: #6B7280; font-size: 13px;
+  cursor: pointer;
+  background: #F7F8FA; border-radius: 8px;
+}
+.cat-mgr-body { padding: 8px 0; }
+.cat-mgr-hint { font-size: 13px; color: #9CA3AF; }
+
+/* 报表/预算 双子 Tab（手机报表 Tab 内） */
+.sub-tab-bar {
+  display: flex;
+  padding: 0 16px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #EAEDF2;
+}
+.sub-tab {
+  flex: 1;
+  text-align: center;
+  padding: 10px 0;
+  font-size: 14px;
+  color: #6B7280;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.sub-tab.is-active {
+  color: #2563EB;
+  font-weight: 600;
+  border-bottom-color: #2563EB;
+}
+
+
+.sync-dot.sync-dot-busy { background: #F59E0B; animation: syncpulse 1s infinite; }
+@keyframes syncpulse { 0%,100% { opacity: 1 } 50% { opacity: .4 } }
+.sync-pill.has-conflict { border-color: #EF4444; background: #FEF2F2; }
+.sync-conflict-badge {
+  font-size: 11px; color: #EF4444; font-weight: 600;
+  cursor: pointer; width: 100%;
+}
+.sync-actions { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; }
+.sync-substatus { font-size: 11px; color: #9CA3AF; cursor: pointer; }
+.sync-substatus.failed { color: #EF4444; font-weight: 600; }
+.sync-now-btn {
+  font-size: 11px; color: #2563EB; font-weight: 600;
+  background: #EFF6FF; border-radius: 8px; padding: 2px 8px; cursor: pointer;
+}
+.sync-now-btn:active { background: #DBEAFE; }
+</style>
