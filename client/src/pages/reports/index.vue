@@ -1,113 +1,83 @@
-<!-- 报表：月/年 + 支出/收入切换 + 趋势图 + 分类排行(占比/笔数/金额/展开明细) -->
 <template>
   <view class="page">
     <view class="page-head">
       <text class="page-title">报表</text>
     </view>
-
-    <!-- 周期切换（月/年）+ 类型切换（支出/收入） -->
+    <!-- 周期切换（月/年） -->
     <view class="seg-row">
       <view class="seg-group">
-        <view class="seg-item" :class="{ 'is-active': period === 'month' }" @click="period = 'month'">
-          <text>按月</text>
-        </view>
-        <view class="seg-item" :class="{ 'is-active': period === 'year' }" @click="period = 'year'">
-          <text>按年</text>
-        </view>
-      </view>
-      <view class="seg-group">
-        <view class="seg-item" :class="{ 'is-active': type === 'expense', 'is-expense': type === 'expense' }" @click="type = 'expense'">
-          <text>支出</text>
-        </view>
-        <view class="seg-item" :class="{ 'is-active': type === 'income', 'is-income': type === 'income' }" @click="type = 'income'">
-          <text>收入</text>
-        </view>
+        <view class="seg-item" :class="{ 'is-active': period === 'month' }" @click="period = 'month'"><text>按月</text></view>
+        <view class="seg-item" :class="{ 'is-active': period === 'year' }" @click="period = 'year'"><text>按年</text></view>
       </view>
     </view>
-
-    <!-- 周期标签 -->
-    <view class="period-label">
-      <text>{{ periodLabel }}</text>
+    <!-- 日期切换栏 -->
+    <view class="date-row" v-if="period === 'month'">
+      <view class="date-arrow" @click="shiftMonth(-1)"><text>‹</text></view>
+      <view class="date-mid" @click="openMonthPicker"><text>{{ monthLabel }}</text></view>
+      <view class="date-arrow" @click="shiftMonth(1)"><text>›</text></view>
     </view>
-
-    <!-- 收支总览卡片 -->
+    <view class="date-row" v-else>
+      <view class="date-arrow" @click="shiftYear(-1)"><text>‹</text></view>
+      <view class="date-mid" @click="openYearPicker"><text>{{ yearLabel }}</text></view>
+      <view class="date-arrow" @click="shiftYear(1)"><text>›</text></view>
+    </view>
+    <!-- 有账月份 / 有账年份快捷胶囊 -->
+    <view class="pill-row" v-if="period === 'month'">
+      <view class="pill" :class="{ 'is-on': m === selMonth }" v-for="m in activeMonths" :key="m" @click="selMonth = m"><text>{{ m }}</text></view>
+    </view>
+    <view class="pill-row" v-else>
+      <view class="pill" :class="{ 'is-on': y === selYear }" v-for="y in activeYears" :key="y" @click="selYear = y"><text>{{ y }}年</text></view>
+    </view>
+    <!-- 支出 / 收入 / 结余 三项总额 -->
     <view class="stat-row">
-      <view class="stat-card">
-        <text class="stat-label">{{ type === 'expense' ? '总支出' : '总收入' }}</text>
-        <text class="stat-value" :class="type">{{ fmt(typeTotal) }}</text>
-      </view>
-      <view class="stat-card">
-        <text class="stat-label">笔数</text>
-        <text class="stat-value neutral">{{ typeCount }} 笔</text>
-      </view>
-      <view class="stat-card">
-        <text class="stat-label">平均</text>
-        <text class="stat-value neutral">¥{{ fmt(typeCount > 0 ? typeTotal / typeCount : 0) }}</text>
+      <view class="stat-card"><text class="stat-label">支出</text><text class="stat-value expense">¥{{ fmt(expenseTotal) }}</text></view>
+      <view class="stat-card"><text class="stat-label">收入</text><text class="stat-value income">¥{{ fmt(incomeTotal) }}</text></view>
+      <view class="stat-card"><text class="stat-label">结余</text><text class="stat-value neutral">¥{{ fmt(incomeTotal - expenseTotal) }}</text></view>
+    </view>
+    <!-- 收支趋势：支出红柱 + 收入绿柱 + 结余折线 -->
+    <view class="chart-card">
+      <text class="chart-title">收支趋势</text>
+      <EChartBox v-if="trendOption" :option="trendOption" height="260px" />
+      <view v-else class="empty"><text>暂无数据</text></view>
+    </view>
+    <!-- 分类分析：全部（收支同看）/ 支出 / 收入 -->
+    <view class="seg-row">
+      <view class="seg-group">
+        <view class="seg-item" :class="{ 'is-active': catMode === 'all' }" @click="catMode = 'all'"><text>全部</text></view>
+        <view class="seg-item" :class="{ 'is-active': catMode === 'expense', 'is-expense': catMode === 'expense' }" @click="catMode = 'expense'"><text>支出</text></view>
+        <view class="seg-item" :class="{ 'is-active': catMode === 'income', 'is-income': catMode === 'income' }" @click="catMode = 'income'"><text>收入</text></view>
       </view>
     </view>
-
-    <!-- 趋势图（月：12 个月；年：12 个月） -->
-    <view class="chart-card">
-      <text class="chart-title">{{ period === 'month' ? '本年月度趋势' : '近 12 个月趋势' }}</text>
-      <view class="bar-wrap">
-        <svg v-if="trendBars.length > 0" class="bar-svg" :viewBox="'0 0 ' + barW + ' 100'" preserveAspectRatio="none">
-          <line v-for="g in 3" :key="'g'+g" :x1="0" :x2="barW" :y1="10+g*20" :y2="10+g*20" stroke="#EAEDF2" stroke-width="1" />
-          <rect
-            v-for="(d, i) in trendBars"
-            :key="i"
-            :x="i * (barW / trendBars.length) + 2"
-            :width="Math.max(3, barW / trendBars.length - 5)"
-            :y="100 - barH(d.value, trendMax)"
-            :height="barH(d.value, trendMax)"
-            :fill="barColor"
-            rx="2"
-            opacity="0.8"
-          />
-          <text
-            v-for="(d, i) in trendBars"
-            :key="'l'+i"
-            :x="i * (barW / trendBars.length) + (barW / trendBars.length) / 2"
-            y="108"
-            text-anchor="middle"
-            class="bar-xlabel"
-          >{{ d.label }}</text>
-        </svg>
-        <view v-else class="bar-empty">
-          <text>暂无数据</text>
-        </view>
-      </view>
-    </view>
-
-    <!-- 分类排行 -->
-    <view class="chart-card">
-      <text class="chart-title">{{ type === 'expense' ? '支出' : '收入' }}分类排行</text>
-      <view v-if="rankList.length === 0" class="rank-empty">
-        <text>暂无数据</text>
-      </view>
-      <view v-for="(r, i) in rankList" :key="r.id" class="rank-item" @click="toggleRank(r.id)">
-        <view class="rank-main">
-          <text class="rank-no" :class="{ top3: i < 3 }">{{ i + 1 }}</text>
-          <view class="rank-icon" :style="{ background: r.color + '18', color: r.color }">
-            <text>{{ r.icon }}</text>
-          </view>
-          <view class="rank-info">
-            <text class="rank-name">{{ r.name }}</text>
-            <view class="rank-bar">
-              <view class="rank-bar-fill" :style="{ width: r.pct + '%', background: r.color }"></view>
+    <!-- PC 左右两列 / 手机上下两块 -->
+    <view class="cat-grid">
+      <view v-if="catMode === 'all' || catMode === 'expense'" class="chart-card">
+        <text class="chart-title">支出分类</text>
+        <EChartBox v-if="expenseDonutOption" :option="expenseDonutOption" height="200px" />
+        <view class="rank-list">
+          <view v-for="(r, i) in expenseRank" :key="r.id" class="rank-item" @click="toggleRank(r.id)">
+            <text class="rank-no" :class="{ top3: i < 3 }">{{ i + 1 }}</text>
+            <view class="rank-icon" :style="{ background: r.color + '18', color: r.color }"><text>{{ r.icon }}</text></view>
+            <view class="rank-info"><text class="rank-name">{{ r.name }}</text>
+              <view class="rank-bar"><view class="rank-bar-fill" :style="{ width: r.pct + '%', background: r.color }"></view></view>
             </view>
+            <view class="rank-nums"><text class="rank-amt">¥{{ fmt(r.total) }}</text><text class="rank-count">{{ r.count }} 笔 · {{ r.pct }}%</text></view>
           </view>
-          <view class="rank-nums">
-            <text class="rank-amt">¥{{ fmt(r.total) }}</text>
-            <text class="rank-count">{{ r.count }} 笔 · {{ r.pct }}%</text>
-          </view>
+          <view v-if="expenseRank.length === 0" class="empty"><text>暂无支出</text></view>
         </view>
-        <!-- 展开明细 -->
-        <view v-if="expandedRank === r.id" class="rank-detail">
-          <view v-for="t in r.details" :key="t.id" class="rank-detail-item">
-            <text class="detail-date">{{ dateLabel(t.occurred_at) }}</text>
-            <text class="detail-note">{{ t.note || r.name }}</text>
-            <text class="detail-amt">¥{{ fmt(t.amount) }}</text>
+      </view>
+      <view v-if="catMode === 'all' || catMode === 'income'" class="chart-card">
+        <text class="chart-title">收入分类</text>
+        <EChartBox v-if="incomeDonutOption" :option="incomeDonutOption" height="200px" />
+        <view class="rank-list">
+          <view v-for="(r, i) in incomeRank" :key="r.id" class="rank-item" @click="toggleRank(r.id)">
+            <text class="rank-no" :class="{ top3: i < 3 }">{{ i + 1 }}</text>
+            <view class="rank-icon" :style="{ background: r.color + '18', color: r.color }"><text>{{ r.icon }}</text></view>
+            <view class="rank-info"><text class="rank-name">{{ r.name }}</text>
+              <view class="rank-bar"><view class="rank-bar-fill" :style="{ width: r.pct + '%', background: r.color }"></view></view>
+            </view>
+            <view class="rank-nums"><text class="rank-amt">¥{{ fmt(r.total) }}</text><text class="rank-count">{{ r.count }} 笔 · {{ r.pct }}%</text></view>
           </view>
+          <view v-if="incomeRank.length === 0" class="empty"><text>暂无收入</text></view>
         </view>
       </view>
     </view>
@@ -117,250 +87,223 @@
 <script>
 import { ref, computed } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { monthKey, yearKey, parseOccurredAt } from '../../utils/datetime.js'
+import EChartBox from '../../components/echart-box.vue'
 
 export default {
   name: 'ReportsPage',
+  components: { EChartBox },
   setup() {
     const store = useLedgerStore()
     const period = ref('month')
-    const type = ref('expense')
+    const catMode = ref('all')
     const expandedRank = ref(null)
+    const showMonthPicker = ref(false)
+    const showYearPicker = ref(false)
 
     const now = new Date()
     const curYear = now.getFullYear()
     const curMonth = now.getMonth() + 1
+    const selMonth = ref(curYear + '-' + String(curMonth).padStart(2, '0'))
+    const selYear = ref(String(curYear))
 
-    const periodLabel = computed(() => {
-      if (period.value === 'month') return curYear + '年' + curMonth + '月'
-      return curYear + '年'
+    const monthLabel = computed(() => selMonth.value.replace('-', '年') + '月')
+    const yearLabel = computed(() => selYear.value + '年')
+
+    function shiftMonth(delta) {
+      const [y, m] = selMonth.value.split('-').map(Number)
+      const d = new Date(y, m - 1 + delta, 1)
+      selMonth.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+    }
+    function shiftYear(delta) {
+      selYear.value = String(Number(selYear.value) + delta)
+    }
+    function openMonthPicker() { showMonthPicker.value = true }
+    function openYearPicker() { showYearPicker.value = true }
+    function pickMonth(y, m) { selMonth.value = y + '-' + String(m).padStart(2, '0'); showMonthPicker.value = false }
+    function pickYear(y) { selYear.value = String(y); showYearPicker.value = false }
+    const activeMonths = computed(() => {
+      const set = new Set(store.activeTransactions.map((t) => monthKey(t.occurred_at)).filter(Boolean))
+      return [...set].sort((a, b) => (a < b ? 1 : -1))
+    })
+    const activeYears = computed(() => {
+      const set = new Set(store.activeTransactions.map((t) => yearKey(t.occurred_at)).filter(Boolean))
+      return [...set].map(Number).sort((a, b) => b - a)
     })
 
-    // 过滤当期流水（按 type + period）
-    const filteredTxs = computed(() => {
+    const periodTx = computed(() => {
       let list = store.activeTransactions
-      if (type.value === 'expense') list = list.filter((t) => t.type === 'expense')
-      else list = list.filter((t) => t.type === 'income')
-
       if (period.value === 'month') {
-        list = list.filter((t) => String(t.occurred_at || '').slice(0, 7) === curYear + '-' + String(curMonth).padStart(2, '0'))
+        list = list.filter((t) => monthKey(t.occurred_at) === selMonth.value)
       } else {
-        list = list.filter((t) => String(t.occurred_at || '').slice(0, 4) === String(curYear))
+        list = list.filter((t) => yearKey(t.occurred_at) === selYear.value)
       }
       return list
     })
+    const expenseTotal = computed(() => periodTx.value.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0))
+    const incomeTotal = computed(() => periodTx.value.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0))
 
-    const typeTotal = computed(() => {
-      return filteredTxs.value.reduce((s, t) => s + t.amount, 0)
-    })
-    const typeCount = computed(() => filteredTxs.value.length)
-
-    // 趋势图数据（12 个月）
-    const trendBars = computed(() => {
-      const months = []
-      for (let m = 1; m <= 12; m++) {
-        const key = curYear + '-' + String(m).padStart(2, '0')
-        const sum = store.activeTransactions
-          .filter((t) => {
-            if (type.value === 'expense' && t.type !== 'expense') return false
-            if (type.value === 'income' && t.type !== 'income') return false
-            return String(t.occurred_at || '').slice(0, 7) === key
-          })
-          .reduce((s, t) => s + t.amount, 0)
-        months.push({ label: m + '月', value: sum, key })
+    const trendOption = computed(() => {
+      const txs = periodTx.value
+      if (!txs.length) return null
+      const cats = []
+      const expMap = {}, incMap = {}
+      if (period.value === 'month') {
+        const days = new Date(Number(selMonth.value.slice(0, 4)), Number(selMonth.value.slice(5, 7)), 0).getDate()
+        for (let d = 1; d <= days; d++) cats.push(d)
+        for (const t of txs) {
+          const dd = parseOccurredAt(t.occurred_at)
+          if (!dd || dd.getDate() < 1) continue
+          const day = dd.getDate()
+          if (t.type === 'expense') expMap[day] = (expMap[day] || 0) + t.amount
+          else if (t.type === 'income') incMap[day] = (incMap[day] || 0) + t.amount
+        }
+      } else {
+        for (let m = 1; m <= 12; m++) cats.push(m)
+        for (const t of txs) {
+          const dd = parseOccurredAt(t.occurred_at)
+          if (!dd) continue
+          const mm = dd.getMonth() + 1
+          if (t.type === 'expense') expMap[mm] = (expMap[mm] || 0) + t.amount
+          else if (t.type === 'income') incMap[mm] = (incMap[mm] || 0) + t.amount
+        }
       }
-      return months
+      const labels = cats.map((c) => (period.value === 'month' ? c + '日' : c + '月'))
+      const expData = cats.map((c) => Number((expMap[c] || 0).toFixed(2)))
+      const incData = cats.map((c) => Number((incMap[c] || 0).toFixed(2)))
+      const balData = cats.map((c, i) => Number((incData[i] - expData[i]).toFixed(2)))
+      return {
+        tooltip: {
+          trigger: 'axis',
+          formatter: (items) => {
+            if (!items || !items.length) return ''
+            const i = items[0].dataIndex
+            return labels[i] + '<br/>支出：¥' + expData[i] + '<br/>收入：¥' + incData[i] + '<br/>结余：¥' + balData[i]
+          },
+        },
+        legend: { data: ['支出', '收入', '结余'], top: 0, textStyle: { fontSize: 11, color: '#6B7280' } },
+        grid: { left: 42, right: 14, top: 30, bottom: 26 },
+        xAxis: { type: 'category', data: labels, axisLabel: { fontSize: 10, color: '#9CA3AF', interval: Math.max(0, Math.floor(labels.length / 8) - 1) }, axisLine: { lineStyle: { color: '#EAEDF2' } } },
+        yAxis: { type: 'value', splitLine: { lineStyle: { color: '#F0F2F5' } }, axisLabel: { fontSize: 10, color: '#9CA3AF' } },
+        series: [
+          { name: '支出', type: 'bar', data: expData, itemStyle: { color: '#EF4444', borderRadius: [2, 2, 0, 0] }, barGap: '20%' },
+          { name: '收入', type: 'bar', data: incData, itemStyle: { color: '#10B981', borderRadius: [2, 2, 0, 0] } },
+          { name: '结余', type: 'line', data: balData, smooth: true, lineStyle: { width: 2, color: '#3B82F6' }, itemStyle: { color: '#3B82F6' }, symbol: 'circle', symbolSize: 5 },
+        ],
+      }
     })
-    const trendMax = computed(() => Math.max(1, ...trendBars.value.map((d) => d.value)))
-    const barW = 300
-    const barColor = computed(() => type.value === 'expense' ? '#EF4444' : '#10B981')
 
-    function barH(v, max) {
-      if (max <= 0) return 0
-      return (v / max) * 80
-    }
-
-    // 分类排行
-    const rankList = computed(() => {
+    function buildRank(type) {
+      const list = periodTx.value.filter((t) => t.type === type)
       const map = {}
-      for (const t of filteredTxs.value) {
+      for (const t of list) {
         if (!t.category_id) continue
-        if (!map[t.category_id]) map[t.category_id] = { total: 0, count: 0, details: [] }
+        if (!map[t.category_id]) map[t.category_id] = { total: 0, count: 0 }
         map[t.category_id].total += t.amount
         map[t.category_id].count += 1
-        map[t.category_id].details.push(t)
       }
-      const total = typeTotal.value || 1
-      const out = Object.entries(map).map(([id, v]) => {
+      const total = Object.values(map).reduce((s, v) => s + v.total, 0) || 1
+      return Object.entries(map).map(([id, v]) => {
         const c = store.activeCategories.find((x) => x.id === id)
         return {
-          id,
-          name: c ? c.name : '未知',
-          icon: c ? c.icon : '•',
+          id, name: c ? c.name : '未知', icon: c ? c.icon : '•',
           color: c ? c.color : '#9CA3AF',
-          total: v.total,
-          count: v.count,
-          pct: Math.round((v.total / total) * 100),
-          details: v.details.sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at))).slice(0, 5),
+          total: v.total, count: v.count, pct: Math.round((v.total / total) * 100),
         }
-      })
-      return out.sort((a, b) => b.total - a.total).slice(0, 10)
-    })
+      }).sort((a, b) => b.total - a.total).slice(0, 10)
+    }
+    const expenseRank = computed(() => buildRank('expense'))
+    const incomeRank = computed(() => buildRank('income'))
 
-    function toggleRank(id) {
-      expandedRank.value = expandedRank.value === id ? null : id
+    function donutFor(rank, colorSeed) {
+      if (!rank.length) return null
+      const top = rank.slice(0, 5)
+      const rest = rank.slice(5)
+      const otherAmt = rest.reduce((s, x) => s + x.total, 0)
+      const data = top.map((r) => ({ name: r.name, value: Number(r.total.toFixed(2)), itemStyle: { color: r.color } }))
+      if (otherAmt > 0) data.push({ name: '其他', value: Number(otherAmt.toFixed(2)), itemStyle: { color: '#9CA3AF' } })
+      const total = data.reduce((s, d) => s + d.value, 0)
+      return {
+        color: colorSeed,
+        tooltip: { trigger: 'item', formatter: (p) => p.name + '：¥' + (Number(p.value) || 0).toFixed(2) + '（' + p.percent + '%）' },
+        series: [
+          { type: 'pie', radius: ['42%', '70%'], center: ['50%', '50%'], label: { show: false }, labelLine: { show: false }, data },
+        ],
+        graphic: {
+          type: 'text', left: 'center', top: 'center',
+          style: { text: '¥' + total.toFixed(2), fill: '#111827', fontSize: 14, fontWeight: 700, textAlign: 'center' },
+        },
+      }
     }
+    const expenseDonutOption = computed(() => donutFor(expenseRank.value, ['#EF4444', '#F59E0B', '#3B82F6', '#10B981', '#8B5CF6', '#9CA3AF']))
+    const incomeDonutOption = computed(() => donutFor(incomeRank.value, ['#10B981', '#34D399', '#F59E0B', '#3B82F6', '#8B5CF6', '#9CA3AF']))
 
-    function fmt(v) {
-      const n = Number(v)
-      if (isNaN(n)) return '0.00'
-      return n.toFixed(2)
-    }
-    function dateLabel(iso) {
-      if (!iso) return ''
-      const d = new Date(iso)
-      return (d.getMonth() + 1) + '/' + d.getDate()
-    }
+    function toggleRank(id) { expandedRank.value = expandedRank.value === id ? null : id }
+    function fmt(v) { const n = Number(v); return isNaN(n) ? '0.00' : n.toFixed(2) }
 
     return {
-      period, type, expandedRank, periodLabel,
-      filteredTxs, typeTotal, typeCount,
-      trendBars, trendMax, barW, barH, barColor,
-      rankList, toggleRank, fmt, dateLabel,
+      period, catMode, expandedRank, showMonthPicker, showYearPicker, selMonth, selYear,
+      monthLabel, yearLabel, activeMonths, activeYears,
+      shiftMonth, shiftYear, openMonthPicker, openYearPicker, pickMonth, pickYear,
+      expenseTotal, incomeTotal, trendOption,
+      expenseRank, incomeRank, expenseDonutOption, incomeDonutOption,
+      toggleRank, fmt,
     }
   },
 }
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; min-height: 100%; background: #F7F8FA; padding-bottom: 90px; }
+.page { display: flex; flex-direction: column; background: #F7F8FA; padding-bottom: 90px; }
 .page-head { padding: 16px 16px 8px; }
 .page-title { font-size: 20px; font-weight: 700; color: #111827; }
 
-/* 切换行 */
-.seg-row {
-  display: flex; gap: 10px;
-  padding: 0 16px 10px;
-}
-.seg-group {
-  display: flex;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
-  border-radius: 10px;
-  overflow: hidden;
-}
-.seg-item {
-  padding: 7px 16px;
-  font-size: 13px;
-  color: #6B7280;
-  cursor: pointer;
-  background: #FFFFFF;
-  border-right: 1px solid #EAEDF2;
-}
+.seg-row { display: flex; gap: 10px; padding: 0 16px 10px; }
+.seg-group { display: flex; background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 10px; overflow: hidden; }
+.seg-item { padding: 7px 16px; font-size: 13px; color: #6B7280; cursor: pointer; background: #FFFFFF; border-right: 1px solid #EAEDF2; }
 .seg-item:last-child { border-right: none; }
-.seg-item.is-active {
-  background: #EFF6FF;
-  color: #2563EB;
-  font-weight: 600;
-}
+.seg-item.is-active { background: #EFF6FF; color: #2563EB; font-weight: 600; }
 .seg-item.is-expense.is-active { background: #FEF2F2; color: #EF4444; }
 .seg-item.is-income.is-active { background: #ECFDF5; color: #10B981; }
 
-.period-label {
-  padding: 0 16px 10px;
-  font-size: 12px;
-  color: #9CA3AF;
-}
+.date-row { display: flex; align-items: center; gap: 10px; padding: 0 16px 6px; }
+.date-arrow { width: 34px; height: 30px; border-radius: 8px; background: #FFFFFF; border: 1px solid #EAEDF2; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #6B7280; font-size: 18px; line-height: 1; }
+.date-arrow:active { background: #F7F8FA; }
+.date-mid { flex: 1; text-align: center; font-size: 15px; font-weight: 700; color: #111827; padding: 6px 0; cursor: pointer; background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 8px; }
 
-/* 统计卡片 */
-.stat-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  padding: 0 16px 12px;
-}
-.stat-card {
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
-  border-radius: 10px;
-  padding: 12px;
-  display: flex; flex-direction: column; gap: 4px;
-}
+.pill-row { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 12px; }
+.pill { padding: 5px 12px; border-radius: 14px; font-size: 12px; color: #6B7280; background: #FFFFFF; border: 1px solid #EAEDF2; cursor: pointer; font-variant-numeric: tabular-nums; }
+.pill.is-on { background: #2563EB; border-color: #2563EB; color: #FFFFFF; font-weight: 600; }
+
+.stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 16px 12px; }
+.stat-card { background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
 .stat-label { font-size: 11px; color: #9CA3AF; }
-.stat-value { font-size: 18px; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
+.stat-value { font-size: 17px; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
 .stat-value.expense { color: #EF4444; }
 .stat-value.income { color: #10B981; }
 .stat-value.neutral { color: #111827; }
 
-/* 图表卡片 */
-.chart-card {
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
-  border-radius: 12px;
-  padding: 14px;
-  margin: 0 16px 12px;
-}
+.chart-card { background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 12px; padding: 14px; margin: 0 16px 12px; }
 .chart-title { font-size: 13px; font-weight: 700; color: #111827; margin-bottom: 10px; display: block; }
-.bar-wrap { }
-.bar-svg { width: 100%; height: 110px; display: block; }
-.bar-xlabel { font-size: 8px; fill: #9CA3AF; }
-.bar-empty { text-align: center; padding: 24px; color: #9CA3AF; font-size: 13px; }
+.empty { text-align: center; padding: 24px; color: #9CA3AF; font-size: 13px; }
 
-/* 分类排行 */
-.rank-empty { text-align: center; padding: 24px; color: #9CA3AF; font-size: 13px; }
-.rank-item {
-  border-bottom: 1px solid #F7F8FA;
-  padding: 8px 0;
-  cursor: pointer;
+.cat-grid { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 12px; }
+.cat-grid > .chart-card { margin: 0; }
+@media (min-width: 768px) {
+  .cat-grid { flex-direction: row; }
+  .cat-grid > .chart-card { flex: 1; }
 }
+.rank-list { margin-top: 8px; }
+.rank-item { border-bottom: 1px solid #F7F8FA; padding: 8px 0; cursor: pointer; display: flex; align-items: center; gap: 10px; }
 .rank-item:last-child { border-bottom: none; }
-.rank-main {
-  display: flex; align-items: center; gap: 10px;
-}
-.rank-no {
-  width: 20px; height: 20px;
-  background: #F7F8FA;
-  border-radius: 50%;
-  font-size: 11px; font-weight: 700;
-  display: flex; align-items: center; justify-content: center;
-  color: #6B7280;
-  flex-shrink: 0;
-}
+.rank-no { width: 20px; height: 20px; background: #F7F8FA; border-radius: 50%; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; color: #6B7280; flex-shrink: 0; }
 .rank-no.top3 { background: #EFF6FF; color: #2563EB; }
-.rank-icon {
-  width: 30px; height: 30px; border-radius: 8px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 14px;
-  flex-shrink: 0;
-}
+.rank-icon { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
 .rank-info { flex: 1; min-width: 0; }
 .rank-name { font-size: 13px; color: #111827; font-weight: 500; display: block; margin-bottom: 4px; }
-.rank-bar {
-  height: 5px;
-  background: #F7F8FA;
-  border-radius: 3px;
-  overflow: hidden;
-}
+.rank-bar { height: 5px; background: #F7F8FA; border-radius: 3px; overflow: hidden; }
 .rank-bar-fill { height: 100%; border-radius: 3px; transition: width 0.3s; }
-.rank-nums {
-  display: flex; flex-direction: column; align-items: flex-end;
-  flex-shrink: 0;
-}
+.rank-nums { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
 .rank-amt { font-size: 13px; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
 .rank-count { font-size: 10px; color: #9CA3AF; font-variant-numeric: tabular-nums; }
-
-/* 展开明细 */
-.rank-detail {
-  margin-top: 8px;
-  background: #F7F8FA;
-  border-radius: 8px;
-  padding: 8px 10px;
-}
-.rank-detail-item {
-  display: flex; align-items: center; gap: 8px;
-  padding: 4px 0;
-  font-size: 12px;
-}
-.detail-date { color: #9CA3AF; width: 36px; flex-shrink: 0; }
-.detail-note { flex: 1; color: #6B7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.detail-amt { color: #111827; font-weight: 600; font-variant-numeric: tabular-nums; }
 </style>

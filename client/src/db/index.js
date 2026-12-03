@@ -12,6 +12,7 @@
 
 import { createAdapter, SUPPORTED_TABLES } from './adapter.js'
 import { buildSeeds } from './schema.js'
+import { monthKey } from '../utils/datetime.js'
 
 const adapter = createAdapter()
 
@@ -49,26 +50,74 @@ export async function listAll(table) {
 }
 
 export async function getRecord(table, id) {
-  const all = await adapter.getAll(table)
+  let all
+  try {
+    all = await adapter.getAll(table)
+  } catch (e) {
+    // Bug 5 加固：get 异常必须打印，防止 applyPull/applyAccepted 的 try/catch 静默吞错
+    console.error('[db] get 失败 table=' + table + ' id=' + id, e)
+    throw e
+  }
   return all.find((r) => r.id === id) || null
+}
+
+/**
+ * 把（可能是 Pinia reactive proxy 的）记录深克隆为「纯 JS 普通对象」。
+ * IndexedDB 的 IDBObjectStore.put 走结构化克隆：带 prototype 的 Proxy 无法克隆，
+ * 会抛 DataCloneError。所有入库前必须过这一层，杜绝 store 里的响应式对象直接落库。
+ */
+function toPlainRecord(rec) {
+  if (!rec) return rec
+  // 仅保留自身可枚举属性（丢掉 prototype 上的内容），递归展开嵌套对象/数组
+  function walk(v) {
+    if (Array.isArray(v)) return v.map(walk)
+    if (v && typeof v === 'object') {
+      const o = {}
+      for (const k of Object.keys(v)) o[k] = walk(v[k])
+      return o
+    }
+    return v
+  }
+  return walk(rec)
 }
 
 export async function putRecord(table, record) {
   record.version = (record.version || 1) + 1
   record.base_version = record.base_version || 0
   record.updated_at = Date.now()
+  // 保留调用方显式设置的 sync_status/base_version（如同步引擎写 'synced'/云版本号）
   if (!record.sync_status) record.sync_status = 'dirty'
-  return adapter.put(table, record)
+  const plain = toPlainRecord(record) // 入库前脱去响应式 proxy，避免 DataCloneError
+  try {
+    return await adapter.put(table, plain)
+  } catch (e) {
+    // Bug 5 加固：存储层异常必须可见，禁止被上层 try/catch 静默吞掉
+    console.error('[db] put 失败 table=' + table + ' id=' + (record && record.id), e)
+    throw e
+  }
 }
 
 export async function softDelete(table, id) {
-  const rec = await getRecord(table, id)
+  let rec
+  try {
+    rec = await getRecord(table, id)
+  } catch (e) {
+    // Bug 5 加固：读原记录失败必须可见
+    console.error('[db] softDelete 读取失败 table=' + table + ' id=' + id, e)
+    throw e
+  }
   if (!rec) return
+  // 铁律：无论原记录 sync_status 是什么，软删除后强制置 dirty（base_version 严格保留不变）
   rec.deleted_at = Date.now()
   rec.version = (rec.version || 1) + 1
   rec.updated_at = Date.now()
   rec.sync_status = 'dirty'
-  await adapter.put(table, rec)
+  try {
+    await adapter.put(table, toPlainRecord(rec)) // 入库前脱去响应式 proxy
+  } catch (e) {
+    console.error('[db] softDelete 写回失败 table=' + table + ' id=' + id, e)
+    throw e
+  }
 }
 
 export async function hardDelete(table, id) {
@@ -138,11 +187,13 @@ export function calcAllAccountBalances(accounts, transactions) {
 export function summarizeMonth(transactions, yearMonth) {
   // yearMonth: 'YYYY-MM'
   const prefix = yearMonth + '-'
+  // 统一走 datetime 工具：兼容旧 'YYYY-MM-DD' / 新 'YYYY-MM-DDTHH:mm:ss' / 毫秒时间戳，
+  // 避免升级 occurred_at 后按月统计漏算
   const filtered = transactions.filter(
     (t) =>
       t.deleted_at == null &&
       t.type !== 'transfer' &&
-      String(t.occurred_at || '').slice(0, 7) === yearMonth
+      monthKey(t.occurred_at) === yearMonth
   )
   let income = 0
   let expense = 0

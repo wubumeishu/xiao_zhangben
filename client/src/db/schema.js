@@ -26,11 +26,15 @@ export function uuid() {
   })
 }
 
-// 种子账本
+// 固定「游客草稿本」ID：未登录时本地种子账本一律用它（不再随机 UUID），
+// 杜绝多端/多账号种子账本增殖。严禁原样推上云——
+// 首次同步时由 syncEngine 换发全新 UUID 再推送，否则直接本地删除。
+export const GUEST_DEFAULT_LEDGER = 'guest_default_ledger'
+
+// 种子账本（固定游客 ID）
 export function seedLedger() {
-  const id = uuid()
   return {
-    id,
+    id: GUEST_DEFAULT_LEDGER,
     name: '默认账本',
     icon: '💰',
     is_default: true,

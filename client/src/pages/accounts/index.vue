@@ -48,10 +48,13 @@
           <text>收起</text>
         </view>
       </view>
-      <view v-for="t in accountTransactions" :key="t.id" class="acct-detail-item">
-        <text class="detail-type" :class="t.type">
-          {{ t.type === 'income' ? '收入' : t.type === 'expense' ? '支出' : '转账' }}
-        </text>
+      <view v-for="t in accountTransactions" :key="t.id" class="acct-detail-item" @click="openTxEdit(t)">
+        <view class="detail-left">
+          <text class="detail-type" :class="t.type">
+            {{ t.type === 'income' ? '收入' : t.type === 'expense' ? '支出' : '转账' }}
+          </text>
+          <text class="detail-time" v-if="displayTime(t.occurred_at)">{{ displayTime(t.occurred_at) }}</text>
+        </view>
         <text class="detail-amount" :class="t.type">
           {{ t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '' }}¥{{ fmt(t.amount) }}
         </text>
@@ -103,6 +106,7 @@
 <script>
 import { ref, computed, reactive } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { sortDescByOccurredAt, displayTime } from '../../utils/datetime.js'
 
 // 内置类型 + 可扩展
 const BUILTIN_TYPES = ['现金', '银行卡', '支付宝', '微信', '信用卡']
@@ -135,14 +139,14 @@ export default {
     })
     const accountTransactions = computed(() => {
       if (!activeAccount.value) return []
-      return store.activeTransactions
-        .filter(
-          (t) =>
-            (t.account_id === activeAccount.value || t.target_account_id === activeAccount.value) &&
-            t.type !== 'transfer'
-        )
-        .sort((a, b) => String(b.occurred_at || '').localeCompare(String(a.occurred_at || '')))
+      return sortDescByOccurredAt(store.activeTransactions.filter(
+        (t) => (t.account_id === activeAccount.value || t.target_account_id === activeAccount.value) && t.type !== 'transfer'
+      ))
     })
+    function openTxEdit(t) {
+      // 编辑入口来自单账户流水：传入当前账户，限制可改账户
+      store.openEditTransaction(t, accounts.value.find((a) => a.id === activeAccount.value) || null)
+    }
     function viewAccount(id) {
       activeAccount.value = activeAccount.value === id ? null : id
     }
@@ -249,7 +253,7 @@ export default {
 
     return {
       accounts, totalBalance, fmt, balOf,
-      activeAccount, activeAccountName, accountTransactions, viewAccount,
+      activeAccount, activeAccountName, accountTransactions, viewAccount, openTxEdit, displayTime,
       showSheet, editingId, form, allTypes,
       openCreate, openEdit, onTypePick, doSave, confirmDelete,
     }
@@ -258,7 +262,7 @@ export default {
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; min-height: 100%; background: #F7F8FA; padding-bottom: 90px; }
+.page { display: flex; flex-direction: column; background: #F7F8FA; padding-bottom: 90px; }
 .page-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 16px 16px 8px;
@@ -352,7 +356,9 @@ export default {
   font-size: 13px;
 }
 .acct-detail-item:last-child { border-bottom: none; }
+.detail-left { display: flex; align-items: center; gap: 6px; }
 .detail-type { color: #6B7280; }
+.detail-time { font-size: 11px; color: #9CA3AF; font-variant-numeric: tabular-nums; }
 .detail-type.income { color: #10B981; }
 .detail-type.expense { color: #EF4444; }
 .detail-type.transfer { color: #2563EB; }

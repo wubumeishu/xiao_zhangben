@@ -21,96 +21,18 @@
       </view>
     </view>
 
-    <!-- 分类支出占比（SVG 环形图） -->
+    <!-- 分类支出占比（ECharts 环形图：中心总额 + 悬浮占比 + >6 项归并「其他」） -->
     <view class="chart-card">
       <text class="chart-title">本月分类支出占比</text>
-      <view class="chart-body">
-        <view class="donut-wrap">
-          <!-- 纯 SVG 环形图：用 stroke-dasharray 实现，零第三方依赖 -->
-          <svg v-if="donutSegments.length > 0" class="donut-svg" viewBox="0 0 120 120">
-            <circle cx="60" cy="60" r="48" fill="none" stroke="#F7F8FA" stroke-width="16" />
-            <circle
-              v-for="(seg, i) in donutSegments"
-              :key="i"
-              cx="60" cy="60" r="48"
-              fill="none"
-              :stroke="seg.color"
-              stroke-width="16"
-              :stroke-dasharray="seg.dash + ' ' + (CIRC - seg.dash)"
-              :stroke-dashoffset="seg.offset"
-              transform="rotate(-90 60 60)"
-              stroke-linecap="butt"
-            />
-            <text x="60" y="56" text-anchor="middle" class="donut-center-label">支出</text>
-            <text x="60" y="74" text-anchor="middle" class="donut-center-value">¥{{ fmt(summary.expense) }}</text>
-          </svg>
-          <view v-else class="donut-empty">
-            <text>暂无支出数据</text>
-          </view>
-        </view>
-        <view class="donut-legend">
-          <view v-for="(seg, i) in donutSegments" :key="i" class="legend-item">
-            <view class="legend-dot" :style="{ background: seg.color }"></view>
-            <text class="legend-name">{{ seg.name }}</text>
-            <text class="legend-pct">{{ seg.pct }}%</text>
-            <text class="legend-amt">¥{{ fmt(seg.total) }}</text>
-          </view>
-        </view>
-      </view>
+      <EChartBox v-if="donutOption" :option="donutOption" height="240px" />
+      <view v-else class="donut-empty"><text>暂无支出数据</text></view>
     </view>
 
-    <!-- 本月每日收支趋势（SVG 柱状图） -->
+    <!-- 本月每日收支趋势（ECharts：支出红柱 + 收入绿柱 + 结余折线，月内 1~31 日刻度） -->
     <view class="chart-card">
       <text class="chart-title">本月每日收支趋势</text>
-      <view class="bar-wrap">
-        <svg v-if="dailyBars.length > 0" class="bar-svg" :viewBox="'0 0 ' + barW + ' 120'" preserveAspectRatio="none">
-          <!-- 背景网格线 -->
-          <line v-for="g in 3" :key="'g'+g" :x1="0" :x2="barW" :y1="20+g*20" :y2="20+g*20" stroke="#EAEDF2" stroke-width="1" />
-          <!-- 柱：支出（红）+ 收入（绿），每日两根并排 -->
-          <g v-for="(d, i) in dailyBars" :key="i">
-            <rect
-              :x="i * (barW / dailyBars.length) + 2"
-              :width="Math.max(2, (barW / dailyBars.length) / 2 - 3)"
-              :y="barY(d.expense, d.max)"
-              :height="barH(d.expense, d.max)"
-              :fill="expenseColor"
-              rx="1"
-              opacity="0.85"
-            />
-            <rect
-              :x="i * (barW / dailyBars.length) + 2 + Math.max(2, (barW / dailyBars.length) / 2 - 3)"
-              :width="Math.max(2, (barW / dailyBars.length) / 2 - 3)"
-              :y="barY(d.income, d.max)"
-              :height="barH(d.income, d.max)"
-              :fill="incomeColor"
-              rx="1"
-              opacity="0.85"
-            />
-          </g>
-          <!-- X 轴标签：每 5 天一个 -->
-          <text
-            v-for="(d, i) in dailyBars"
-            :key="'x'+i"
-            v-show="i % 5 === 0 || i === dailyBars.length - 1"
-            :x="i * (barW / dailyBars.length) + 2"
-            y="116"
-            class="bar-xlabel"
-          >{{ i + 1 }}</text>
-        </svg>
-        <view v-else class="bar-empty">
-          <text>本月暂无流水</text>
-        </view>
-        <view class="bar-legend">
-          <view class="bar-legend-item">
-            <view class="bar-legend-dot" style="background:#EF4444;"></view>
-            <text>支出</text>
-          </view>
-          <view class="bar-legend-item">
-            <view class="bar-legend-dot" style="background:#10B981;"></view>
-            <text>收入</text>
-          </view>
-        </view>
-      </view>
+      <EChartBox v-if="trendOption" :option="trendOption" height="260px" />
+      <view v-else class="bar-empty"><text>本月暂无流水</text></view>
     </view>
 
     <!-- 本月预算进度概览 -->
@@ -164,6 +86,7 @@
               <text class="tx-amount" :class="{ income: t.type === 'income', expense: t.type === 'expense', transfer: t.type === 'transfer' }">
                 {{ t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '' }}¥{{ fmt(t.amount) }}
               </text>
+              <text class="tx-time" v-if="displayTime(t.occurred_at)">{{ displayTime(t.occurred_at) }}</text>
               <text class="tx-account">{{ nameOf(t.account_id) }}</text>
             </view>
           </view>
@@ -171,26 +94,14 @@
       </view>
     </view>
 
-    <!-- 编辑弹层 -->
-    <view v-if="editTxRec" class="edit-backdrop" @click="editTxRec = null">
-      <view class="edit-sheet" @click.stop>
-        <text class="edit-title">编辑流水</text>
-        <view class="edit-row">
-          <text class="edit-label">备注</text>
-          <input class="edit-input" v-model="editTxRec.note" placeholder="备注" />
-        </view>
-        <view class="edit-actions">
-          <view class="edit-del" @click="confirmDelete"><text>删除</text></view>
-          <view class="edit-save" @click="saveEdit"><text>保存</text></view>
-        </view>
-      </view>
-    </view>
   </view>
 </template>
 
 <script>
 import { ref, computed } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { dayKey, monthKey, displayTime, sortDescByOccurredAt } from '../../utils/datetime.js'
+import EChartBox from '../../components/echart-box.vue'
 
 const CIRC = 2 * Math.PI * 48 // 环形周长（r=48）
 const expenseColor = '#EF4444'
@@ -198,6 +109,7 @@ const incomeColor = '#10B981'
 
 export default {
   name: 'OverviewPage',
+  components: { EChartBox },
   emits: ['view-all'],
   setup(props, { emit }) {
     const store = useLedgerStore()
@@ -206,7 +118,7 @@ export default {
       const d = new Date()
       return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
     }
-    const month = String(todayStr()).slice(0, 7)
+    const month = monthKey(todayStr())
 
     const summary = computed(() => {
       let s
@@ -231,7 +143,7 @@ export default {
       const map = {}
       for (const t of store.activeTransactions) {
         if (t.type !== 'expense' || !t.category_id) continue
-        if (String(t.occurred_at || '').slice(0, 7) !== month) continue
+        if (monthKey(t.occurred_at) !== month) continue
         map[t.category_id] = (map[t.category_id] || 0) + t.amount
       }
       const total = Object.values(map).reduce((s, v) => s + v, 0)
@@ -262,14 +174,14 @@ export default {
     const dailyBars = computed(() => {
       const now = new Date()
       const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-      const txs = store.activeTransactions.filter((t) => String(t.occurred_at || '').slice(0, 7) === month)
+      const txs = store.activeTransactions.filter((t) => monthKey(t.occurred_at) === month)
       const bars = []
       let max = 0
       for (let d = 1; d <= daysInMonth; d++) {
         const prefix = month + '-' + String(d).padStart(2, '0')
         let inc = 0, exp = 0
         for (const t of txs) {
-          if (String(t.occurred_at).slice(0, 10) !== prefix) continue
+          if (dayKey(t.occurred_at) !== prefix) continue
           if (t.type === 'income') inc += t.amount
           else if (t.type === 'expense') exp += t.amount
         }
@@ -288,6 +200,86 @@ export default {
       if (max <= 0) return 0
       return (v / max) * 70
     }
+
+    // ECharts：分类占比环形图（中心显示总支出，>6 项尾部归并为「其他」）
+    const donutOption = computed(() => {
+      const segs = donutSegments.value
+      if (!segs.length) return null
+      // 前 5 项保留，其余归并为「其他」
+      const top = segs.slice(0, 5)
+      const rest = segs.slice(5)
+      const otherAmt = rest.reduce((s, x) => s + x.total, 0)
+      const data = top.map((s) => ({ name: s.name, value: s.total, itemStyle: { color: s.color } }))
+      if (otherAmt > 0) data.push({ name: '其他', value: otherAmt, itemStyle: { color: '#9CA3AF' } })
+      const totalExp = summary.value.expense || 0
+      return {
+        color: ['#EF4444', '#F59E0B', '#3B82F6', '#10B981', '#8B5CF6', '#EC4899', '#9CA3AF'],
+        tooltip: { trigger: 'item', formatter: (p) => p.name + '：¥' + (Number(p.value) || 0).toFixed(2) + '（' + p.percent + '%）' },
+        legend: { bottom: 0, left: 'center', textStyle: { fontSize: 11, color: '#6B7280' } },
+        series: [
+          {
+            type: 'pie',
+            radius: ['46%', '72%'],
+            center: ['50%', '42%'],
+            avoidLabelOverlap: false,
+            label: { show: false },
+            labelLine: { show: false },
+            data,
+          },
+        ],
+        graphic: {
+          type: 'text',
+          left: 'center',
+          top: '34%',
+          style: {
+            text: '¥' + totalExp.toFixed(2),
+            fill: '#111827',
+            fontSize: 15,
+            fontWeight: 700,
+            textAlign: 'center',
+          },
+        },
+      }
+    })
+
+    // ECharts：每日收支趋势（支出红柱 + 收入绿柱 + 结余折线，月内 1~31 日刻度）
+    const trendOption = computed(() => {
+      const bars = dailyBars.value
+      if (!bars.length) return null
+      const days = bars.map((b) => b.day)
+      return {
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: (items) => {
+            if (!items || !items.length) return ''
+            const d = items[0].dataIndex
+            const b = bars[d] || {}
+            return '第 ' + (d + 1) + ' 天<br/>支出：¥' + (Number(b.expense) || 0).toFixed(2) +
+              '<br/>收入：¥' + (Number(b.income) || 0).toFixed(2) +
+              '<br/>结余：¥' + (((Number(b.income) || 0) - (Number(b.expense) || 0)).toFixed(2))
+          },
+        },
+        legend: { data: ['支出', '收入', '结余'], top: 0, textStyle: { fontSize: 11, color: '#6B7280' } },
+        grid: { left: 42, right: 14, top: 30, bottom: 26 },
+        xAxis: {
+          type: 'category',
+          data: days,
+          axisLabel: { fontSize: 10, color: '#9CA3AF', interval: Math.max(0, Math.floor(days.length / 8) - 1) },
+          axisLine: { lineStyle: { color: '#EAEDF2' } },
+        },
+        yAxis: {
+          type: 'value',
+          splitLine: { lineStyle: { color: '#F0F2F5' } },
+          axisLabel: { fontSize: 10, color: '#9CA3AF' },
+        },
+        series: [
+          { name: '支出', type: 'bar', data: bars.map((b) => b.expense), itemStyle: { color: '#EF4444', borderRadius: [2, 2, 0, 0] }, barGap: '20%' },
+          { name: '收入', type: 'bar', data: bars.map((b) => b.income), itemStyle: { color: '#10B981', borderRadius: [2, 2, 0, 0] } },
+          { name: '结余', type: 'line', data: bars.map((b) => Number((b.income - b.expense).toFixed(2))), smooth: true, lineStyle: { width: 2, color: '#3B82F6' }, itemStyle: { color: '#3B82F6' }, symbol: 'circle', symbolSize: 5 },
+        ],
+      }
+    })
 
     // 预算进度概览
     const budgetOverview = computed(() => {
@@ -315,17 +307,12 @@ export default {
       return list
     })
 
-    // 最近流水
-    const recent = computed(() => {
-      return store.activeTransactions
-        .slice()
-        .sort((a, b) => String(b.occurred_at || '').localeCompare(String(a.occurred_at || '')))
-        .slice(0, 10)
-    })
+    // 最近流水（同一天内按发生时间倒序）
+    const recent = computed(() => sortDescByOccurredAt(store.activeTransactions).slice(0, 10))
     const recentGrouped = computed(() => {
       const map = {}
       for (const t of recent.value) {
-        const day = String(t.occurred_at || '').slice(0, 10)
+        const day = dayKey(t.occurred_at)
         if (!map[day]) map[day] = { date: day, items: [], net: 0 }
         map[day].items.push(t)
         if (t.type === 'income') map[day].net += t.amount
@@ -366,56 +353,32 @@ export default {
       return n.toFixed(2)
     }
 
-    // 编辑
+    // 编辑：统一走主壳的 TransactionEditModal（store.editingTransaction）
     const showAll = ref(false)
     function toggleShowAll() {
       emit('view-all')
     }
-
-    const editTxRec = ref(null)
     function editTx(t) {
-      editTxRec.value = { ...t }
-    }
-    async function saveEdit() {
-      const rec = editTxRec.value
-      if (!rec) return
-      await store.updateTransaction(rec.id, { note: rec.note })
-      editTxRec.value = null
-      uni.showToast({ title: '已保存', icon: 'success' })
-    }
-    function confirmDelete() {
-      const rec = editTxRec.value
-      if (!rec) return
-      uni.showModal({
-        title: '删除流水',
-        content: '确定删除这笔记录？',
-        confirmText: '删除',
-        success: (res) => {
-          if (res.confirm) {
-            store.deleteTransaction(rec.id)
-            editTxRec.value = null
-            uni.showToast({ title: '已删除', icon: 'success' })
-          }
-        },
-      })
+      store.openEditTransaction(t)
     }
 
     return {
       CIRC, summary, totalBalance,
       expenseColor, incomeColor,
       donutSegments, dailyBars, barW, barY, barH,
+      donutOption, trendOption,
       budgetOverview,
       recent, recentGrouped,
-      catName, catIcon, catColor, nameOf, fmt,
+      catName, catIcon, catColor, nameOf, fmt, displayTime,
       showAll, toggleShowAll,
-      editTxRec, editTx, saveEdit, confirmDelete,
+      editTx,
     }
   },
 }
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; min-height: 100%; background: #F7F8FA; padding-bottom: 90px; }
+.page { display: flex; flex-direction: column; background: #F7F8FA; padding-bottom: 90px; }
 
 .summary-grid {
   display: grid;
@@ -574,6 +537,7 @@ export default {
 .tx-amount.income { color: #10B981; }
 .tx-amount.expense { color: #EF4444; }
 .tx-amount.transfer { color: #2563EB; }
+.tx-time { font-size: 10px; color: #9CA3AF; font-variant-numeric: tabular-nums; }
 .tx-account { font-size: 10px; color: #9CA3AF; }
 
 .edit-backdrop {

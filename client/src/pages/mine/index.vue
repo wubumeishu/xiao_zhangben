@@ -56,6 +56,15 @@
         <text class="mine-card-arrow">›</text>
       </view>
 
+      <view class="mine-card" @click="$emit('open-bill-import')">
+        <view class="mine-card-icon"><text>🧾</text></view>
+        <view class="mine-card-info">
+          <text class="mine-card-label">导入外部账单</text>
+          <text class="mine-card-value">一键导入流水</text>
+        </view>
+        <text class="mine-card-arrow">›</text>
+      </view>
+
       <view class="mine-card" @click="onBackup">
         <view class="mine-card-icon"><text>📦</text></view>
         <view class="mine-card-info">
@@ -88,7 +97,7 @@ import { readConflicts, runSync, scheduleSync, onSyncStateChange, isSyncing as _
 export default {
   name: 'MinePage',
 
-  emits: ['open-ledger-sheet', 'open-category-mgr', 'open-type-mgr', 'open-auth', 'open-conflict'],
+  emits: ['open-ledger-sheet', 'open-category-mgr', 'open-type-mgr', 'open-auth', 'open-conflict', 'open-bill-import'],
   setup() {
     const store = useLedgerStore()
     const auth = useAuthStore()

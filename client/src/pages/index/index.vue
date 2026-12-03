@@ -43,7 +43,7 @@
             <view class="sync-now-btn" @click.stop="manualSync"><text>立即同步</text></view>
           </view>
         </view>
-        <view class="quick-entry"" @click="showCategoryManager = true">
+        <view class="quick-entry" @click="showCategoryManager = true">
           <view class="qe-icon"><text>⚙</text></view>
           <text class="quick-entry-label">分类管理</text>
         </view>
@@ -115,6 +115,7 @@
             @open-type-mgr="showTypeMgr = true"
             @open-auth="showAuthModal = true"
             @open-conflict="openConflictModal"
+            @open-bill-import="onOpenBillImport"
           />
           <LocalBackup />
         </template>
@@ -190,7 +191,7 @@
           <view v-if="auth.user" class="account-info-body">
             <text class="account-info-name">{{ auth.user.username || auth.user.email }}</text>
             <text class="account-info-sub">{{ auth.user.email || '未绑定邮箱' }}</text>
-            <text class="account-info-tag">已登录（同步功能待开启）</text>
+            <text class="account-info-tag">{{ syncStatusText }}</text>
           </view>
           <view class="account-info-actions">
             <view class="account-info-btn" @click="confirmLogout"><text>退出登录</text></view>
@@ -200,13 +201,7 @@
 
       <!-- 差异清单弹窗（冲突三选一） -->
       <view v-if="showConflictModal" class="sheet-backdrop" @click="showConflictModal = false">
-        <MergeLedgerModal
-      v-if="showMergeModal"
-      :info="mergeInfo"
-      :userId="String(currentUserId() || '')"
-      @close="showMergeModal = false; refreshSyncState()"
-    />
-    <ConflictModal
+        <ConflictModal
           :userId="currentUserId()"
           :ledgerStore="store"
           :authStore="auth"
@@ -214,6 +209,31 @@
           @resolved="onConflictResolved"
         />
       </view>
+
+    <!-- 离线数据与云端账本融合选择弹窗（独立遮罩层，与差异弹窗平级） -->
+    <view v-if="showMergeModal" class="sheet-backdrop" @click="showMergeModal = false">
+      <MergeLedgerModal
+        :info="mergeInfo"
+        :userId="String(currentUserId() || '')"
+        @close="showMergeModal = false; refreshSyncState()"
+      />
+    </view>
+
+    <!-- 统一「编辑流水」弹层（概览/流水/账户页点击流水后由 store.editingTransaction 驱动） -->
+    <TransactionEditModal
+      v-if="store.editingTransaction"
+      :transaction="store.editingTransaction"
+      :account="store.editingAccount"
+      @close="store.closeEditTransaction()"
+    />
+
+    <!-- 支付宝 CSV 账单导入弹层（我的 / 流水页入口统一打开；v-if 门控避免常驻） -->
+    <BillImportModal
+      v-if="showBillImport"
+      :open="showBillImport"
+      @close="showBillImport = false"
+      @imported="showBillImport = false; refreshSyncState()"
+    />
     </view>
   </view>
 </template>
@@ -236,6 +256,8 @@ import AccountTypeManager from '../../components/account-type-manager.vue'
 import AuthModal from '../../components/auth-modal.vue'
 import ConflictModal from '../../components/conflict-modal.vue'
 import MergeLedgerModal from '../../components/merge-ledger-modal.vue'
+import TransactionEditModal from '../../components/transaction-edit-modal.vue'
+import BillImportModal from '../../components/bill-import-modal.vue'
 import { readConflicts, runSync, resolveConflict, scheduleSync, onOnlineSync, onSyncStateChange, isSyncing as __isSyncingNow, lastSyncFailed, lastSyncFailReason, getPendingMerge } from '../../services/syncEngine.js'
 import { onLedgerDirty } from '../../store/ledger.js'
 
@@ -245,7 +267,7 @@ export default {
   components: {
     OverviewPage, TransactionsPage, BudgetPage, ReportsPage,
     AccountsPage, AddPage, MinePage,
-    LedgerManager, CategoryManager, LocalBackup, AccountTypeManager, AuthModal, ConflictModal, MergeLedgerModal,
+    LedgerManager, CategoryManager, LocalBackup, AccountTypeManager, AuthModal, ConflictModal, MergeLedgerModal, TransactionEditModal, BillImportModal,
   },
   setup() {
     const store = useLedgerStore()
@@ -269,6 +291,7 @@ export default {
       (typeof globalThis !== 'undefined' && globalThis.__XZB_DEBUG_REQUEST_URL__ === true)
     const showMergeModal = ref(false)
     const mergeInfo = ref({})
+    const showBillImport = ref(false)
     // 同步状态（纯本地 / 同步中 / 已同步 / 有 N 条差异）
     const syncState = ref({ syncing: false, conflicts: 0, lastSynced: false, failed: false, failReason: '' })
     function currentUserId() { return auth.user && auth.user.id ? auth.user.id : null }
@@ -372,10 +395,22 @@ export default {
       if (syncState.value.conflicts > 0) return name
       return name
     })
+    // 账号信息弹层：实时同步状态（替代旧文案「已登录（同步功能待开启）」）
+    const syncStatusText = computed(() => {
+      if (!auth.isLoggedIn) return '纯本地模式'
+      if (syncState.value.conflicts > 0) return '有 ' + syncState.value.conflicts + ' 条差异待处理'
+      if (syncState.value.failed) return '同步失败：' + (syncState.value.failReason || '未知原因')
+      if (syncState.value.syncing) return '正在同步…'
+      return '已同步'
+    })
     function onSyncPillClick() {
       if (!auth.isLoggedIn) { showAuthModal.value = true; return }
       if (syncState.value.conflicts > 0) { openConflictModal(); return }
       showAccountInfo.value = true
+    }
+    function onOpenBillImport() {
+      console.log('[小账本] 打开支付宝账单导入', Date.now())
+      showBillImport.value = true
     }
     async function onConflictResolved(table, id) {
       // 由 ConflictModal 调 resolveConflict；这里刷新状态
@@ -437,16 +472,19 @@ export default {
     }).catch(() => {})
 
     return {
-      isDesktop, active, drawerOpen, auth,
+      isDesktop, active, drawerOpen, auth, store,
+      currentUserId,
       showLedgerSheet, showCategoryManager, showTypeMgr, showAuthModal, showAccountInfo, showConflictModal,
       syncState, manualSync, openConflictModal, onConflictResolved,
       syncPillText, onSyncPillClick,
-      showMergeModal, mergeInfo,
+      syncStatusText,
+      showMergeModal, mergeInfo, showBillImport,
       navItems, tabItems,
       pageHostStyle,
       activeLedgerName, activeLedgerId, activePageTitle,
       ledgers,
-      switchPage, onLedgerSwitched, onAddSaved, confirmLogout,
+      switchPage, onLedgerSwitched, onAddSaved, confirmLogout, onOpenBillImport,
+      refreshSyncState,
       reportsSubTab, isTabPage, goBack,
     }
   },
@@ -454,7 +492,7 @@ export default {
 </script>
 
 <style scoped>
-.shell { display: flex; min-height: 100vh; background: #F7F8FA; }
+.shell { display: flex; height: 100vh; overflow: hidden; background: #F7F8FA; }
 
 /* ===== PC 左侧导航（220px） ===== */
 .sidebar {
@@ -548,8 +586,8 @@ export default {
 }
 
 /* ===== 内容区 ===== */
-.content { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
-.page-host { flex: 1; height: 100vh; }
+.content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+.page-host { flex: 1; min-height: 0; height: 100%; }
 
 /* PC：右上「+ 记一笔」浮动按钮 */
 .fab-desktop {

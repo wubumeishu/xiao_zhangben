@@ -10,7 +10,8 @@
 
 import { defineStore } from 'pinia'
 import { db, summarizeMonth as summarizeMonthCalc } from '../db/index.js'
-import { uuid, syncMeta } from '../db/schema.js'
+import { uuid, syncMeta, seedCategories, seedAccounts } from '../db/schema.js'
+import { parseOccurredAt, monthKey, nowLocalISO } from '../utils/datetime.js'
 
 // 本地数据变更信号（供同步引擎防抖触发）：store 增删改后 emit('dirty')
 let _dirtyListeners = new Set()
@@ -20,6 +21,21 @@ export function onLedgerDirty(fn) {
 }
 function emitDirty() {
   for (const l of _dirtyListeners) { try { l() } catch (e) { /* ignore */ } }
+}
+
+/**
+ * Bug 5 加固：修改/软删除记录时统一调用。
+ * 无论原记录 sync_status 是什么（synced/conflict/dirty…），强制置 'dirty'；
+ * 同时严格保留原记录的 base_version 不变（绝不被调用方 patch 误改）。
+ */
+function markDirty(rec, patch) {
+  const preservedBaseVersion = rec && 'base_version' in rec ? rec.base_version : 0
+  const patchHasBaseVersion = patch && 'base_version' in patch
+  Object.assign(rec, patch, { updated_at: Date.now(), version: (rec.version || 1) + 1, sync_status: 'dirty' })
+  // patch 若误带 base_version（或 record 原本没有该字段），一律恢复原值
+  rec.base_version = preservedBaseVersion
+  void patchHasBaseVersion
+  return rec
 }
 
 export const useLedgerStore = defineStore('ledger', {
@@ -33,6 +49,8 @@ export const useLedgerStore = defineStore('ledger', {
     balances: {}, // accountId → balance
     initialized: false,
     syncTick: 0, // 同步数据刷新计数：pull 后 ++，驱动已挂载页面强制重算
+    editingTransaction: null, // 统一「编辑流水」弹层当前目标（由各页面设置）
+    editingAccount: null, // 编辑入口来自某账户时限制可改账户
   }),
 
   getters: {
@@ -145,6 +163,31 @@ export const useLedgerStore = defineStore('ledger', {
       this.activeLedgerId = id
     },
 
+    // ---- 批量入库（支付宝 CSV 导入等）：一次性写 IndexedDB，仅重算一次 + 触发一次同步 ----
+    async bulkCreateTransactions(items) {
+      if (!items || items.length === 0) return { created: 0 }
+      // 逐条落盘（toPlainRecord 在 db.put 内部已做纯对象克隆，杜绝 DataCloneError）
+      for (const it of items) {
+        await db.put('transactions', it)
+      }
+      // 全部落盘后统一刷新集合，避免几百笔触发几百次响应式更新
+      this.transactions = await db.listAll('transactions')
+      this.recomputeBalances()
+      this.syncTick += 1
+      emitDirty() // 仅一次 -> 同步引擎防抖自动上云
+      return { created: items.length }
+    },
+
+    // ---- 统一「编辑流水」弹层入口（挂在 index.vue 主壳）----
+    openEditTransaction(tx, account) {
+      this.editingTransaction = tx || null
+      this.editingAccount = account || null
+    },
+    closeEditTransaction() {
+      this.editingTransaction = null
+      this.editingAccount = null
+    },
+
     async createLedger(name, icon) {
       const rec = {
         id: uuid(),
@@ -156,15 +199,50 @@ export const useLedgerStore = defineStore('ledger', {
       }
       await db.put('ledgers', rec)
       this.ledgers.push(rec)
+      // 自动补全默认分类 + 账户（全部 dirty、base_version=0，随同步上云）
+      await this.seedLedgerContent(rec.id)
       if (rec.is_default) this.activeLedgerId = rec.id
       return rec
-          emitDirty() // 本地变更 -> 触发同步（防抖）
+      emitDirty() // 本地变更 -> 触发同步（防抖）
+    },
+
+    /**
+     * 给账本补全默认分类 + 账户（幂等：已存在同名不重复建）。
+     * 新建账本自动调用；分类管理页对「空账本」提供一键补全入口。
+     */
+    async seedLedgerContent(ledgerId) {
+      if (!ledgerId) return { cats: 0, accts: 0 }
+      let addedCats = 0
+      let addedAccts = 0
+      const existingCats = this.categories.filter((c) => c.ledger_id === ledgerId && c.deleted_at == null)
+      const catKey = (c) => c.name + ':' + c.type
+      const haveCats = new Set(existingCats.map(catKey))
+      for (const row of seedCategories(ledgerId)) {
+        if (haveCats.has(catKey(row))) continue
+        row.sync_status = 'dirty'
+        row.base_version = 0
+        await db.put('categories', row)
+        this.categories.push(row)
+        addedCats++
+      }
+      const existingAccts = this.accounts.filter((a) => a.ledger_id === ledgerId && a.deleted_at == null)
+      const haveAccts = new Set(existingAccts.map((a) => a.name))
+      for (const row of seedAccounts(ledgerId)) {
+        if (haveAccts.has(row.name)) continue
+        row.sync_status = 'dirty'
+        row.base_version = 0
+        await db.put('accounts', row)
+        this.accounts.push(row)
+        addedAccts++
+      }
+      this.syncTick += 1
+      return { cats: addedCats, accts: addedAccts }
     },
 
     async updateLedger(id, patch) {
       const rec = this.ledgers.find((l) => l.id === id)
       if (!rec) return
-      Object.assign(rec, patch, { updated_at: Date.now(), version: rec.version + 1, sync_status: 'dirty' })
+      markDirty(rec, patch)
       await db.put('ledgers', rec)
       // 重新加载
       this.ledgers = await db.listAll('ledgers')
@@ -173,14 +251,61 @@ export const useLedgerStore = defineStore('ledger', {
 
     async deleteLedger(id) {
       const rec = this.ledgers.find((l) => l.id === id)
-      if (!rec || rec.is_default) return // 默认账本不可删
+      if (!rec) return
+      const alive = this.ledgers.filter((l) => l.deleted_at == null)
+      // 唯一禁止删除：当前账本总数 <= 1（账本数 >= 2 时任意账本可删，含默认）
+      if (alive.length <= 1) return
+      // 1) 删除账本本体（软删除，标 dirty 同步清除云端）
       await db.softDelete('ledgers', id)
+      // 2) 名下账户/分类/流水/预算 一并软删除（标 dirty，同步清除云端）
+      for (const a of (await db.listAll('accounts')).filter((x) => x.ledger_id === id && x.deleted_at == null)) await db.softDelete('accounts', a.id)
+      for (const c of (await db.listAll('categories')).filter((x) => x.ledger_id === id && x.deleted_at == null)) await db.softDelete('categories', c.id)
+      for (const t of (await db.listAll('transactions')).filter((x) => x.ledger_id === id && x.deleted_at == null)) await db.softDelete('transactions', t.id)
+      for (const b of (await db.listAll('budgets')).filter((x) => x.ledger_id === id && x.deleted_at == null)) await db.softDelete('budgets', b.id)
+      // 3) 刷新本地集合
       this.ledgers = await db.listAll('ledgers')
-      if (this.activeLedgerId === id) {
-        const def = this.ledgers.find((l) => l.is_default)
-        this.activeLedgerId = def ? def.id : this.ledgers[0]?.id || null
+      this.accounts = await db.listAll('accounts')
+      this.categories = await db.listAll('categories')
+      this.transactions = await db.listAll('transactions')
+      this.budgets = await db.listAll('budgets')
+      const remaining = this.ledgers.filter((l) => l.deleted_at == null)
+      // 4) 若删的是默认或当前激活账本：剩余账本中流水最多的设为默认 + 切换
+      if (rec.is_default || this.activeLedgerId === id) {
+        if (remaining.length > 0) {
+          let best = remaining[0]
+          for (const l of remaining) {
+            const c1 = this.transactions.filter((t) => t.ledger_id === l.id && t.deleted_at == null).length
+            const c2 = this.transactions.filter((t) => t.ledger_id === best.id && t.deleted_at == null).length
+            if (c1 > c2) best = l
+          }
+          await this.setDefaultLedger(best.id)
+        } else {
+          this.activeLedgerId = null
+        }
       }
-          emitDirty() // 本地变更 -> 触发同步（防抖）
+      this.recomputeBalances()
+      this.syncTick += 1
+      emitDirty() // 本地变更 -> 触发同步（防抖）
+    },
+
+    // 设为默认账本：目标 is_default=true，其余全部 is_default=false（均标 dirty 触发同步）
+    async setDefaultLedger(id) {
+      const rec = this.ledgers.find((l) => l.id === id)
+      if (!rec) return
+      for (const l of this.ledgers.filter((x) => x.deleted_at == null)) {
+        const should = l.id === id
+        if (l.is_default === should) continue
+        l.is_default = should
+        l.sync_status = 'dirty'
+        l.version = (l.version || 1) + 1
+        l.updated_at = Date.now()
+        await db.put('ledgers', l)
+      }
+      this.ledgers = await db.listAll('ledgers')
+      this.activeLedgerId = id
+      this.recomputeBalances()
+      this.syncTick += 1
+      emitDirty()
     },
 
     // ---- 账户 ----
@@ -204,7 +329,7 @@ export const useLedgerStore = defineStore('ledger', {
     async updateAccount(id, patch) {
       const rec = this.accounts.find((a) => a.id === id)
       if (!rec) return
-      Object.assign(rec, patch, { updated_at: Date.now(), version: rec.version + 1, sync_status: 'dirty' })
+      markDirty(rec, patch)
       await db.put('accounts', rec)
       this.accounts = await db.listAll('accounts')
       this.recomputeBalances()
@@ -242,7 +367,7 @@ export const useLedgerStore = defineStore('ledger', {
     async updateCategory(id, patch) {
       const rec = this.categories.find((c) => c.id === id)
       if (!rec) return
-      Object.assign(rec, patch, { updated_at: Date.now(), version: rec.version + 1, sync_status: 'dirty' })
+      markDirty(rec, patch)
       await db.put('categories', rec)
       this.categories = await db.listAll('categories')
           emitDirty() // 本地变更 -> 触发同步（防抖）
@@ -270,7 +395,8 @@ export const useLedgerStore = defineStore('ledger', {
         account_id: data.account_id || null,
         target_account_id: data.target_account_id || null, // 仅 transfer 使用
         note: data.note || '',
-        occurred_at: data.occurred_at || new Date().toISOString(),
+        // 统一升级：默认「当前日期 + 当前时间（精确到分）」；也接受调用方传入的 'YYYY-MM-DDTHH:mm:ss'
+        occurred_at: data.occurred_at || nowLocalISO(),
         affects_account: data.affects_account !== false, // 默认 true
         ...syncMeta(),
         sync_status: 'dirty', // 本地新建必须待同步（覆盖 syncMeta 的 'synced'）
@@ -294,7 +420,7 @@ export const useLedgerStore = defineStore('ledger', {
       const newAmount = patch.amount != null ? patch.amount : rec.amount
       const newType = patch.type != null ? patch.type : rec.type
 
-      Object.assign(rec, patch, { updated_at: Date.now(), version: rec.version + 1, sync_status: 'dirty' })
+      markDirty(rec, patch)
       await db.put('transactions', rec)
       this.transactions = await db.listAll('transactions')
 
@@ -343,7 +469,7 @@ export const useLedgerStore = defineStore('ledger', {
     async updateBudget(id, patch) {
       const rec = this.budgets.find((b) => b.id === id)
       if (!rec) return
-      Object.assign(rec, patch, { updated_at: Date.now(), version: rec.version + 1, sync_status: 'dirty' })
+      markDirty(rec, patch)
       await db.put('budgets', rec)
       this.budgets = await db.listAll('budgets')
           emitDirty() // 本地变更 -> 触发同步（防抖）
@@ -370,9 +496,10 @@ export const useLedgerStore = defineStore('ledger', {
     },
 
     usedForBudget(month, categoryId) {
+      // 统一走 datetime 工具（兼容旧 YYYY-MM-DD / 新含时分秒 / 时间戳）
       const txs = this.activeTransactions.filter(
         (t) =>
-          String(t.occurred_at || '').slice(0, 7) === month &&
+          monthKey(t.occurred_at) === month &&
           t.type === 'expense'
       )
       if (categoryId == null) {

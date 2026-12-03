@@ -18,6 +18,7 @@
             {{ summary.balance >= 0 ? '+' : '-' }}¥{{ fmt(Math.abs(summary.balance)) }}
           </text>
         </view>
+
       </view>
     </view>
 
@@ -26,7 +27,7 @@
       <input
         class="filter-search"
         v-model="keyword"
-        placeholder="搜索备注 / 分类"
+        placeholder="搜索备注、分类、账户或金额"
         placeholder-class="filter-ph"
       />
       <view class="filter-chips">
@@ -55,7 +56,7 @@
           <text class="filter-pick-arrow">▾</text>
         </view>
       </picker>
-      <picker mode="date" :value="filters.month" :start="'2020-01-01'" :end="todayStr()" @change="onMonthFilter">
+      <picker mode="date" :value="filters.month" :start="'2020-01-01'" :end="todayStr" @change="onMonthFilter">
         <view class="filter-pick" :class="{ 'is-active': filters.month }">
           <text>{{ filters.month || '全部月份' }}</text>
           <text class="filter-pick-arrow">▾</text>
@@ -95,48 +96,24 @@
             >
               {{ t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '' }}¥{{ fmt(t.amount) }}
             </text>
+            <text class="tx-time" v-if="displayTime(t.occurred_at)">{{ displayTime(t.occurred_at) }}</text>
             <text class="tx-account">{{ nameOf(t.account_id) }}</text>
           </view>
         </view>
       </view>
     </view>
 
-    <!-- 编辑弹层 -->
-    <view v-if="editTxRec" class="edit-backdrop" @click="editTxRec = null">
-      <view class="edit-sheet" @click.stop>
-        <text class="edit-title">编辑流水</text>
-        <view class="edit-row">
-          <text class="edit-label">备注</text>
-          <input class="edit-input" v-model="editTxRec.note" placeholder="备注" />
-        </view>
-        <view class="edit-row">
-          <text class="edit-label">日期</text>
-          <picker mode="date" :value="editDate" @change="onEditDate">
-            <view class="edit-pick">
-              <text>{{ editDate }}</text>
-              <text class="edit-pick-arrow">▾</text>
-            </view>
-          </picker>
-        </view>
-        <view class="edit-actions">
-          <view class="edit-del" @click="confirmDelete">
-            <text>删除</text>
-          </view>
-          <view class="edit-save" @click="saveEdit">
-            <text>保存</text>
-          </view>
-        </view>
-      </view>
-    </view>
   </view>
 </template>
 
 <script>
 import { ref, computed, reactive } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { dayKey, monthKey, displayTime, sortDescByOccurredAt } from '../../utils/datetime.js'
 
 export default {
   name: 'TransactionsPage',
+
   setup() {
     const store = useLedgerStore()
 
@@ -190,24 +167,34 @@ export default {
       if (filters.type !== 'all') list = list.filter((t) => t.type === filters.type)
       if (filters.accountId) list = list.filter((t) => t.account_id === filters.accountId || t.target_account_id === filters.accountId)
       if (filters.categoryId) list = list.filter((t) => t.category_id === filters.categoryId)
-      if (filters.month) list = list.filter((t) => String(t.occurred_at || '').slice(0, 7) === filters.month)
+      if (filters.month) list = list.filter((t) => monthKey(t.occurred_at) === filters.month)
       if (keyword.value) {
         const kw = keyword.value.toLowerCase()
+        // 金额匹配：原始数字 与 两位小数字符串 都尝试（如 104.1 / 104.10 / 12 / 5）
+        const amtNum = parseFloat(kw)
+        const kwAmt = !isNaN(amtNum) ? amtNum.toFixed(2) : null
         list = list.filter((t) => {
           const note = (t.note || '').toLowerCase()
           const cat = catName(t.category_id).toLowerCase()
-          return note.indexOf(kw) >= 0 || cat.indexOf(kw) >= 0
+          const acct = (t.account_id ? nameOf(t.account_id) : '').toLowerCase()
+          const amtRaw = String(t.amount)
+          const amt2 = Number(t.amount).toFixed(2)
+          return note.indexOf(kw) >= 0
+            || cat.indexOf(kw) >= 0
+            || acct.indexOf(kw) >= 0
+            || amtRaw === kw
+            || amt2 === kwAmt
+            || (kwAmt != null && Math.abs(Number(t.amount) - parseFloat(kwAmt)) < 0.005)
         })
       }
-      // 按 occurred_at 倒序
-      list.sort((a, b) => String(b.occurred_at || '').localeCompare(String(a.occurred_at || '')))
-      return list
+      // 按发生时间倒序（同一天内时间晚的在前）
+      return sortDescByOccurredAt(list)
     })
 
     const grouped = computed(() => {
       const map = {}
       for (const t of filtered.value) {
-        const day = String(t.occurred_at || '').slice(0, 10)
+        const day = dayKey(t.occurred_at)
         if (!map[day]) map[day] = { date: day, items: [], net: 0 }
         map[day].items.push(t)
         if (t.type === 'income') map[day].net += t.amount
@@ -246,41 +233,9 @@ export default {
       filters.month = e.detail.value ? e.detail.value.slice(0, 7) : ''
     }
 
-    // 编辑
-    const editTxRec = ref(null)
-    const editDate = ref('')
+    // 编辑：统一走主壳的 TransactionEditModal（store.editingTransaction）
     function editTx(t) {
-      editTxRec.value = { ...t }
-      editDate.value = String(t.occurred_at || '').slice(0, 10)
-    }
-    function onEditDate(e) {
-      if (editTxRec.value) editTxRec.value.occurred_at = e.detail.value + 'T12:00:00'
-    }
-    async function saveEdit() {
-      const rec = editTxRec.value
-      if (!rec) return
-      await store.updateTransaction(rec.id, {
-        note: rec.note,
-        occurred_at: rec.occurred_at,
-      })
-      editTxRec.value = null
-      uni.showToast({ title: '已保存', icon: 'success' })
-    }
-    function confirmDelete() {
-      const rec = editTxRec.value
-      if (!rec) return
-      uni.showModal({
-        title: '删除流水',
-        content: '确定删除这笔记录？（软删除，可从流水中恢复）',
-        confirmText: '删除',
-        success: (res) => {
-          if (res.confirm) {
-            store.deleteTransaction(rec.id)
-            editTxRec.value = null
-            uni.showToast({ title: '已删除', icon: 'success' })
-          }
-        },
-      })
+      store.openEditTransaction(t)
     }
 
     return {
@@ -289,7 +244,7 @@ export default {
       nameOf, nameOf2, catName, catIcon, catColor,
       filtered, grouped, summary, fmt,
       onAccountFilter, onCategoryFilter, onMonthFilter,
-      editTxRec, editDate, editTx, onEditDate, saveEdit, confirmDelete,
+      editTx, displayTime,
       todayStr,
     }
   },
@@ -297,7 +252,7 @@ export default {
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; min-height: 100%; background: #F7F8FA; padding-bottom: 90px; }
+.page { display: flex; flex-direction: column; background: #F7F8FA; padding-bottom: 90px; }
 
 .summary-card {
   background: #FFFFFF;
@@ -312,6 +267,8 @@ export default {
 .summary-value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .summary-value.income { color: #10B981; }
 .summary-value.expense { color: #EF4444; }
+.summary-cell-btn { align-items: flex-end; }
+
 
 .filter-bar {
   display: flex; flex-direction: column; gap: 8px;
@@ -402,6 +359,7 @@ export default {
 .tx-amount.income { color: #10B981; }
 .tx-amount.expense { color: #EF4444; }
 .tx-amount.transfer { color: #2563EB; }
+.tx-time { font-size: 10px; color: #9CA3AF; font-variant-numeric: tabular-nums; }
 .tx-account { font-size: 10px; color: #9CA3AF; }
 
 .edit-backdrop {

@@ -90,6 +90,11 @@
         <text class="meta-value">{{ form.date }}</text>
         <text class="meta-arrow">›</text>
       </view>
+      <view class="meta-row" @click="showTimePicker = true">
+        <text class="meta-label">时间</text>
+        <text class="meta-value">{{ form.time || '不指定' }}</text>
+        <text class="meta-arrow">›</text>
+      </view>
       <view class="meta-row">
         <text class="meta-label">备注</text>
         <input class="meta-input" v-model="form.note" placeholder="添加备注（可选）" placeholder-class="meta-input-ph" />
@@ -155,12 +160,35 @@
         </view>
       </view>
     </view>
+
+    <!-- 时间选择弹层（精确到分钟） -->
+    <view v-if="showTimePicker" class="mini-sheet-backdrop" @click="showTimePicker = false">
+      <view class="mini-sheet" @click.stop>
+        <text class="mini-sheet-title">选择时间</text>
+        <view class="mini-sheet-item date-pick-row">
+          <picker
+            mode="time"
+            :value="form.time || '00:00'"
+            @change="onTimePick"
+          >
+            <text style="font-size: 22px; font-weight: 700; color: #111827;">{{ form.time || 'HH:mm' }}</text>
+          </picker>
+        </view>
+        <view class="mini-sheet-item" @click="form.time = nowLocalTime(); showTimePicker = false">
+          <text style="color: #2563EB; font-size: 13px;">当前时间</text>
+        </view>
+        <view class="mini-sheet-item" @click="form.time = ''; showTimePicker = false">
+          <text style="color: #9CA3AF; font-size: 13px;">不指定具体时间</text>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
 <script>
 import { ref, computed } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { todayLocalDate, nowLocalTime, composeOccurredAt } from '../../utils/datetime.js'
 
 export default {
   name: 'AddPage',
@@ -185,7 +213,8 @@ export default {
       accountId: store.activeAccounts[0] ? store.activeAccounts[0].id : '',
       targetAccountId: store.activeAccounts[1] ? store.activeAccounts[1].id : '',
       note: '',
-      date: todayStr(),
+      date: todayLocalDate(),
+      time: nowLocalTime(), // 默认当前时间（精确到分）
       affectsAccount: true,
     })
 
@@ -281,6 +310,7 @@ export default {
 
     const showAccountPicker = ref(false)
     const showDatePicker = ref(false)
+    const showTimePicker = ref(false)
 
     function pickAccount(id) {
       form.value.accountId = id
@@ -289,6 +319,10 @@ export default {
     function onDatePick(e) {
       form.value.date = e.detail.value
       showDatePicker.value = false
+    }
+    function onTimePick(e) {
+      form.value.time = e.detail.value
+      showTimePicker.value = false
     }
 
     async function save() {
@@ -301,7 +335,8 @@ export default {
         account_id: form.value.accountId,
         target_account_id: form.value.type === 'transfer' ? form.value.targetAccountId : null,
         note: form.value.note,
-        occurred_at: new Date(form.value.date + 'T12:00:00').toISOString(),
+        // 日期 + 时间（精确到分）合成存储串；时间为空则退化为纯日期
+        occurred_at: composeOccurredAt(form.value.date, form.value.time),
         affects_account: form.value.affectsAccount,
       })
       amountRaw.value = '0'
@@ -316,8 +351,8 @@ export default {
       filteredCategories, accounts, accountNames,
       onTypeChange, onSyncToggle, onTransferFromPick, onTransferToPick,
       nameOf, catIconStyle, onKey, canSave, save,
-      showAccountPicker, showDatePicker,
-      pickAccount, onDatePick, todayStr,
+      showAccountPicker, showDatePicker, showTimePicker,
+      pickAccount, onDatePick, onTimePick, todayStr, nowLocalTime,
     }
   },
 }

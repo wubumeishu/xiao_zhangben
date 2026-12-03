@@ -314,7 +314,7 @@ export default {
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; min-height: 100%; background: #F7F8FA; padding-bottom: 90px; }
+.page { display: flex; flex-direction: column; background: #F7F8FA; padding-bottom: 90px; }
 .page-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 16px 16px 8px;

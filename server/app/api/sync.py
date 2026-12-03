@@ -179,6 +179,18 @@ def _process_record(
     existing = db.query(model_cls).filter(model_cls.id == record.id).first()
 
     if existing is None:
+        # 单默认防线：新建账本若 is_default=True，且该用户已有未删除的默认账本 -> 降级为 False
+        # 数据库层面杜绝多默认账本
+        if table == "ledgers" and fields.get("is_default") is True:
+            has_default = (
+                db.query(Ledger)
+                .filter(Ledger.is_default.is_(True), Ledger.deleted_at.is_(None))
+                .filter(Ledger.id.in_(authorized_ledgers))
+                .first()
+            )
+            if has_default is not None:
+                fields = dict(fields)
+                fields["is_default"] = False
         # 云端不存在：校验通过后插入，version=1
         new_obj = model_cls(id=record.id, **fields)
         new_obj.version = 1

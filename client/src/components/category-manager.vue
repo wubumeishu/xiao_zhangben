@@ -49,6 +49,10 @@
           </view>
         </template>
       </view>
+      <!-- 当前账本该类型分类为空：一键补全默认分类（修复此前建好的空账本） -->
+      <view v-if="filteredCats.length === 0 && canReseed" class="cm-reseed" @click="reseed">
+        <text>🧩 一键补全默认分类</text>
+      </view>
     </view>
 
     <!-- 新建 -->
@@ -92,6 +96,21 @@ export default {
         .filter((c) => c.type === tab.value)
         .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
     })
+    // 该账本两类分类都为空时，才允许一键补全默认分类
+    const canReseed = computed(() => {
+      const active = store.ledgers.find((l) => l.id === store.activeLedgerId)
+      if (!active) return false
+      const has = store.categories.filter((c) => c.ledger_id === active.id && c.deleted_at == null)
+      return has.length === 0
+    })
+    async function reseed() {
+      const r = await store.seedLedgerContent(store.activeLedgerId)
+      uni.showToast({
+        title: '已补全默认分类（' + (r.cats + r.accts) + ' 项）',
+        icon: 'success',
+      })
+      tab.value = 'expense'
+    }
 
     const colorOptions = computed(() => COLOR_OPTIONS)
 
@@ -159,7 +178,7 @@ export default {
     }
 
     return {
-      tab, filteredCats, colorOptions,
+      tab, filteredCats, colorOptions, canReseed, reseed,
       editingId, editForm, startEdit, onColorPick, saveEdit,
       confirmDelete,
       creating, newCat, startCreate, onNewColorPick, doCreate,
@@ -286,6 +305,12 @@ export default {
 }
 
 /* 新建 */
+.cm-reseed {
+  margin-top: 8px; padding: 10px; text-align: center;
+  color: #2563EB; font-size: 13px; font-weight: 600; cursor: pointer;
+  border: 1px dashed #BFDBFE; border-radius: 8px; background: #F5F9FF;
+}
+.cm-reseed:active { background: #EFF6FF; }
 .cm-create {
   margin-top: 10px;
   padding: 10px;

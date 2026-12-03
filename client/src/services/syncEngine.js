@@ -12,7 +12,7 @@
  */
 import { pushChanges, pullChanges } from '../api/sync.js'
 import { db } from '../db/index.js'
-import { uuid, syncMeta } from '../db/schema.js'
+import { uuid, syncMeta, GUEST_DEFAULT_LEDGER } from '../db/schema.js'
 import { useLedgerStore } from '../store/ledger.js'
 
 // 6 张业务表
@@ -37,7 +37,6 @@ let _lastError = null
 let _lastFailed = false
 let _lastFailReason = ''
 let _pendingMerge = null
-let _pendingMergeResolver = null
 const _listeners = new Set()
 // 开发态日志开关（H5 dev 默认开，生产关）
 const SYNC_DEBUG = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.DEV === true) ||
@@ -71,19 +70,32 @@ export async function resolveMergeAsMerge(userId) {
   const local = pm.localLedgerId
   const target = pm.targetLedgerId
   _pendingMerge = null
-  await mergeLocalIntoCloudLedger(local, target, userId)
+  await mergeLedgerIntoTarget(local, target, { userId, pushDirty: true })
+  // 融合（含 push）完成后才补写首次同步暂存的游标，避免游标先于用户选择落盘
+  if (pm.serverTime) {
+    writeCursor(userId, pm.serverTime)
+    _notify()
+  }
 }
 
-// 用户选择「保留为独立账本」
+// 用户选择「保留为独立账本」：
+// 若源账本是游客草稿本 -> 先换发全新 UUID（绝不把固定 guest id 推上云），
+// 再改名「离线账本」且 is_default=false，连同流水推上云
 export async function resolveMergeAsSeparate(userId) {
   const pm = _pendingMerge
   if (!pm) return
-  // 把本地离线账本改名「离线账本」并正常 push 上云
+  let targetId = pm.localLedgerId
+  // 游客草稿本：换发新 UUID 并更新全部子表 ledger_id
+  if (targetId === GUEST_DEFAULT_LEDGER) {
+    targetId = await reissueGuestLedger()
+  }
+  // 改名「离线账本」 + 取消默认
   try {
     const ledgers = await db.listAll('ledgers')
-    const local = ledgers.find((l) => l.id === pm.localLedgerId)
+    const local = ledgers.find((l) => l.id === targetId)
     if (local) {
       local.name = '离线账本'
+      local.is_default = false
       local.sync_status = 'dirty'
       local.base_version = 0
       await db.put('ledgers', local)
@@ -94,6 +106,11 @@ export async function resolveMergeAsSeparate(userId) {
   await liveStore.reloadFromDb()
   // 正常把「离线账本」连同其流水推上云
   await pushDirtyChanges(userId)
+  // push 完成后才补写首次同步暂存的游标（Bug 2：游标不得先于用户选择落盘）
+  if (pm.serverTime) {
+    writeCursor(userId, pm.serverTime)
+    _notify()
+  }
 }
 export function lastSyncFailed() {
   return _lastFailed
@@ -166,26 +183,6 @@ function isOnline() {
 // ============================================================
 // 主同步流程
 // ============================================================
-// 把「纯空本地默认种子账本」改名，避免与云端同名「默认账本」混淆
-async function renameLocalEmptySeedLedger() {
-  try {
-    const ledgers = await db.listAll('ledgers')
-    const emptyDefault = ledgers.find((l) => l.is_default && l.deleted_at == null && !l.updated_by && Number(l.version || 0) <= 1)
-    if (!emptyDefault) return
-    const txCount = (await db.listAll('transactions')).filter((t) => t.ledger_id === emptyDefault.id && t.deleted_at == null).length
-    if (txCount === 0) {
-      emptyDefault.name = '离线账本'
-      emptyDefault.sync_status = 'dirty'
-      emptyDefault.base_version = emptyDefault.base_version || 0
-      await db.put('ledgers', emptyDefault)
-      if (SYNC_DEBUG) console.log('[sync] 本地空种子账本改名为「离线账本」', emptyDefault.id.slice(0,8))
-    }
-  } catch (e) {
-    if (SYNC_DEBUG) console.warn('[sync] 改名空种子账本失败', e)
-  }
-}
-
-
 // 统计某账本名下有效流水/预算条数（deleted_at 为空）
 async function ledgerDataCount(ledgerId) {
   try {
@@ -205,24 +202,81 @@ async function isPureEmptySeedLedger(rec) {
   return tx === 0 && bd === 0
 }
 
-// 清理本地纯空种子账本 + 其未同步的种子账户/分类（避免列表里多个同名「默认账本」）
-export async function cleanupEmptySeedLedgers() {
-  const ledgers = await db.listAll('ledgers')
+// 清理「游客草稿本」(guest_default_ledger)：本地未登录种子的固定 ID。
+// 云端已有账本且该游客账本 0 流水 -> 直接本地 hardDelete（绝不推上云，避免多账号主键冲突）
+// 云端为全新账号（0 账本）或「保留为独立账本」-> 先换发全新随机 UUID（更新名下账户/分类/流水/预算
+// 的 ledger_id）再推送；保留为独立账本时另改名「离线账本」且 is_default=false
+async function reissueGuestLedger() {
+  const newId = uuid()
+  // 流水 / 预算
+  for (const t of (await db.listAll('transactions')).filter((x) => x.ledger_id === GUEST_DEFAULT_LEDGER)) {
+    t.ledger_id = newId
+    t.sync_status = 'dirty'
+    t.base_version = 0
+    await db.put('transactions', t)
+  }
+  for (const b of (await db.listAll('budgets')).filter((x) => x.ledger_id === GUEST_DEFAULT_LEDGER)) {
+    b.ledger_id = newId
+    b.sync_status = 'dirty'
+    b.base_version = 0
+    await db.put('budgets', b)
+  }
+  // 账户 / 分类
+  for (const a of (await db.listAll('accounts')).filter((x) => x.ledger_id === GUEST_DEFAULT_LEDGER)) {
+    a.ledger_id = newId
+    a.sync_status = 'dirty'
+    a.base_version = 0
+    await db.put('accounts', a)
+  }
+  for (const c of (await db.listAll('categories')).filter((x) => x.ledger_id === GUEST_DEFAULT_LEDGER)) {
+    c.ledger_id = newId
+    c.sync_status = 'dirty'
+    c.base_version = 0
+    await db.put('categories', c)
+  }
+  // 账本本身
+  const ledger = (await db.listAll('ledgers')).find((l) => l.id === GUEST_DEFAULT_LEDGER)
+  if (ledger) {
+    ledger.id = newId
+    ledger.sync_status = 'dirty'
+    ledger.base_version = 0
+    await db.put('ledgers', ledger)
+  }
+  if (SYNC_DEBUG) console.log('[sync] 游客草稿本换发新 UUID', GUEST_DEFAULT_LEDGER, '->', newId.slice(0,8))
+  return newId
+}
+
+// 清理游客草稿本：
+//   drop=true（云端已有账本且游客账本 0 流水）-> 本地 hardDelete 账本 + 其 0 版本种子账户/分类
+//   drop=false（云端为全新账号）-> 换发新 UUID 推上云
+export async function cleanupEmptySeedLedgers(drop = true) {
   let removed = 0
+  const ledgers = await db.listAll('ledgers')
   for (const l of ledgers) {
-    if (await isPureEmptySeedLedger(l)) {
+    if (l.id !== GUEST_DEFAULT_LEDGER) continue
+    if (!await isPureEmptySeedLedger(l)) {
+      // 游客账本有流水：drop 语义不适用，交「保留为独立账本」流程换发 UUID
+      if (drop) continue
+      await reissueGuestLedger()
+      removed++
+      continue
+    }
+    if (drop) {
+      // 云端已有账本：空游客账本直接本地删除（含 0 流水的 0 版本种子账户/分类）
       await db.hardDelete('ledgers', l.id)
-      // 删除该账本下 base_version===0（从未上云）的种子账户/分类
-      const accounts = await db.listAll('accounts')
-      const categories = await db.listAll('categories')
-      for (const a of accounts.filter((x) => x.ledger_id === l.id && x.base_version <= 0 && x.sync_status !== 'dirty')) {
+      for (const a of (await db.listAll('accounts')).filter((x) => x.ledger_id === l.id && x.base_version <= 0 && x.sync_status !== 'dirty')) {
         await db.hardDelete('accounts', a.id)
       }
-      for (const c of categories.filter((x) => x.ledger_id === l.id && x.base_version <= 0 && x.sync_status !== 'dirty')) {
+      for (const c of (await db.listAll('categories')).filter((x) => x.ledger_id === l.id && x.base_version <= 0 && x.sync_status !== 'dirty')) {
         await db.hardDelete('categories', c.id)
       }
       removed++
-      if (SYNC_DEBUG) console.log('[sync] 清理本地空种子账本', l.id.slice(0,8), l.name)
+      if (SYNC_DEBUG) console.log('[sync] 清理游客草稿本（云端已有账本，不推上云）', l.name)
+    } else {
+      // 云端全新账号：换发 UUID 推上云
+      await reissueGuestLedger()
+      removed++
+      if (SYNC_DEBUG) console.log('[sync] 云端全新账号：游客草稿本换发 UUID 推上云')
     }
   }
   return removed
@@ -334,7 +388,6 @@ export async function runSync(authStore, ledgerStore, userId) {
         } catch (e) {}
         const localTxCount = localTx.length
         await applyPull(records, userId)
-        writeCursor(userId, pullRes.data.server_time || Date.now())
         const cloudLedgers = records.ledgers || []
         cloudLedgerPulled = cloudLedgers.length
 
@@ -342,6 +395,8 @@ export async function runSync(authStore, ledgerStore, userId) {
 
         if (cloudLedgers.length > 0 && localTxCount > 0) {
           // 本地有离线记账 且 云端已有账本 -> 暂停 push，弹融合选择弹窗
+          // Bug 2：先判断触发 mergePending —— 暂存 serverTime，绝不在此刻 writeCursor；
+          // 等用户在弹窗选完「合并/独立」并 push 完成后，才补写游标
           const target = cloudLedgers.find((c) => c.is_default) || cloudLedgers[0]
           mergePending = {
             localLedgerId: localTx[0] && localTx[0].ledger_id,
@@ -349,16 +404,31 @@ export async function runSync(authStore, ledgerStore, userId) {
             txCount: localTxCount,
             cloudName: target.name || '云端账本',
             userId,
+            serverTime: pullRes.data.server_time,
           }
           _pendingMerge = mergePending
-            _notify()
+          _notify()
           if (SYNC_DEBUG) console.log('[sync] 检测到离线流水+云端账本，暂停等待用户选择融合', mergePending)
-          // 不 push、不 cleanup，直接跳到「刷新 store」段
+          await liveStore.reloadFromDb()
+          _notify()
+          if (SYNC_DEBUG) console.log('[sync] 首次同步完成（游标暂存待融合选择后补写）')
+          return {
+            skipped: false,
+            accepted: 0,
+            pulled: cloudLedgers.length,
+            conflicts: readConflicts(userId).length,
+            mergePending,
+          }
         } else if (cloudLedgers.length > 0 && localTxCount === 0) {
-          // 本地纯空种子 + 云端有账本 -> 清理空种子并智能选主账本
+          // 本地纯空游客草稿本 + 云端有账本 -> 本地删除游客账本（绝不推上云），切到云端账本
           skipSeedPush = true
-          if (SYNC_DEBUG) console.log('[sync] 纯空种子：清理本地空账本并切到云端有数据账本')
-          await cleanupEmptySeedLedgers()
+          if (SYNC_DEBUG) console.log('[sync] 纯空游客草稿本：本地删除不推上云，切到云端账本')
+          await cleanupEmptySeedLedgers(true)
+        } else {
+          // 云端无账本（全新账号）或本地无离线流水：
+          // 游客草稿本若有流水则换发 UUID 推上云；否则正常写首次同步游标
+          await cleanupEmptySeedLedgers(false)
+          writeCursor(userId, pullRes.data.server_time || Date.now())
         }
         since = readCursor(userId)
       } else if (!pullRes.ok) {
@@ -394,6 +464,14 @@ export async function runSync(authStore, ledgerStore, userId) {
       conflicts = (pushRes.data && pushRes.data.conflicts) || []
       if (SYNC_DEBUG) console.log('[sync] push 成功 accepted=' + accepted.length + ' conflicts=' + conflicts.length, JSON.stringify(accepted.map(a=>a.table+':'+a.id+'->v'+a.new_version)))
       for (const a of accepted) await applyAccepted(a.table, a.id, a.new_version)
+
+      // Bug 4：push 返回后立刻处理冲突（写清单 + 标本地冲突），禁止拖到 pull 之后
+      if (conflicts.length > 0) {
+        writeConflicts(userId, mergeConflicts(readConflicts(userId), conflicts))
+        for (const c of conflicts) await markLocalConflict(c.table, c.id)
+        if (SYNC_DEBUG) console.log('[sync] push 冲突', conflicts.length, '条（已在 pull 前落盘）', JSON.stringify(conflicts.map(c=>c.table+':'+c.id)))
+        _notify()
+      }
     }
 
     // ---------- 4) 增量 pull（非首次，或首次后仍需拉取后续变更）----------
@@ -419,46 +497,30 @@ export async function runSync(authStore, ledgerStore, userId) {
     }
 
 
-    // ---------- 3) push 产生的 conflicts 写入清单 ----------
-    if (conflicts.length > 0) {
-      const existing = readConflicts(userId)
-      writeConflicts(userId, mergeConflicts(existing, conflicts))
-      for (const c of conflicts) await markLocalConflict(c.table, c.id)
-      if (SYNC_DEBUG) console.log('[sync] push 冲突', conflicts.length, '条', JSON.stringify(conflicts.map(c=>c.table+':'+c.id)))
-    }
-
-      // ---------- 4) 刷新 store + 重算余额 + 智能切账本（必然执行，不靠参数）----------
+    // ---------- 5) 刷新 store + 重算余额 + 选主账本（必然执行，不靠参数）----------
+    await liveStore.reloadFromDb()
+    _pendingMerge = null
+    const prevLedgerId = liveStore.activeLedgerId
+    if (since === 0 || cloudLedgerPulled > 0) {
+      await cleanupEmptySeedLedgers()
       await liveStore.reloadFromDb()
-      if (mergePending) {
-        // 离线流水+云端账本：不自动切、不自动 push，交给融合选择弹窗
-        if (SYNC_DEBUG) console.log('[sync] 等待用户融合选择', mergePending)
-        _notify()
-        } else {
-          _pendingMerge = null
-        const prevLedgerId = liveStore.activeLedgerId
-        if (since === 0 || cloudLedgerPulled > 0) {
-          await cleanupEmptySeedLedgers()
-          await liveStore.reloadFromDb()
-          await pickPrimaryLedger(liveStore)
-        } else {
-          await smartSwitchLedger(liveStore)
-        }
-        const switchedLedger = liveStore.activeLedgerId && liveStore.activeLedgerId !== prevLedgerId
-        if (cloudLedgerPulled > 0 && (switchedLedger || liveStore.transactions.length > 0)) {
-          try { uni.showToast({ title: '已同步云端数据，可切换账本', icon: 'none', duration: 2000 }) } catch (e) {}
-        }
-        _notify()
-      }
-      const pulledCount = (pullRes && pullRes.ok && pullRes.data)
-        ? Object.values(pullRes.data.records || {}).reduce((sum, arr) => sum + arr.length, 0)
-        : 0
+      await pickPrimaryLedger(liveStore)
+    }
+    const switchedLedger = liveStore.activeLedgerId && liveStore.activeLedgerId !== prevLedgerId
+    if (cloudLedgerPulled > 0 && (switchedLedger || liveStore.transactions.length > 0)) {
+      try { uni.showToast({ title: '已同步云端数据，可切换账本', icon: 'none', duration: 2000 }) } catch (e) {}
+    }
+    _notify()
+    const pulledCount = (pullRes && pullRes.ok && pullRes.data)
+      ? Object.values(pullRes.data.records || {}).reduce((sum, arr) => sum + arr.length, 0)
+      : 0
     if (SYNC_DEBUG) console.log('[sync] 完成 accepted=' + accepted.length + ' pulled=' + pulledCount + ' conflicts=' + readConflicts(userId).length)
     return {
       skipped: false,
       accepted: accepted.length,
       pulled: pulledCount,
       conflicts: readConflicts(userId).length,
-        mergePending,
+      mergePending: null,
     }
   } catch (err) {
     _lastError = String((err && err.message) || err)
@@ -554,6 +616,7 @@ export async function resolveConflict(userId, ledgerStore, conflict, choice) {
     removeConflict(userId, table, id)
     await useLedgerStore().reloadFromDb()
     const res = await pushSingle(userId, table, rec)
+    _notify()
     return { ok: true, ...res }
   }
 
@@ -564,6 +627,7 @@ export async function resolveConflict(userId, ledgerStore, conflict, choice) {
     await db.put(table, merged)
     removeConflict(userId, table, id)
     await useLedgerStore().reloadFromDb()
+    _notify()
     return { ok: true }
   }
 
@@ -592,6 +656,7 @@ export async function resolveConflict(userId, ledgerStore, conflict, choice) {
     removeConflict(userId, table, id)
     await useLedgerStore().reloadFromDb()
     const res = await pushSingle(userId, table, clone)
+    _notify()
     return { ok: true, newId, ...res }
   }
 
@@ -618,127 +683,80 @@ async function pushSingle(userId, table, record) {
 }
 
 // ============================================================
-// 智能切账本：pull 后若当前激活账本无数据，切到云端有数据的账本
-// ============================================================
-async function smartSwitchLedger(ledgerStore) {
-  if (!ledgerStore || !Array.isArray(ledgerStore.ledgers)) return
-  const ledgers = ledgerStore.ledgers.filter((l) => l.deleted_at == null)
-  if (ledgers.length === 0) return
-  const txs = ledgerStore.transactions || []
-  const accounts = ledgerStore.accounts || []
-  function hasData(id) {
-    const t = txs.filter((x) => x.ledger_id === id && x.deleted_at == null).length
-    const a = accounts.filter((x) => x.ledger_id === id && x.deleted_at == null).length
-    return t + a
-  }
-  const currentId = ledgerStore.activeLedgerId
-  const currentHasData = currentHasDataLocal(currentId, hasData)
-  if (currentHasData > 0) return // 当前账本有数据，不切
-
-  // 当前账本无数据：找一个「有数据」或「是 is_default 且来自云端（有 updated_by/version>0）」的账本
-  let target = null
-  // 优先：有流水/账户的账本
-  const withData = ledgers.filter((l) => hasData(l.id) > 0)
-  if (withData.length > 0) {
-    // 若其中包含 is_default 优先
-    target = withData.find((l) => l.is_default) || withData[0]
-  } else {
-    // 都没有数据：选 is_default 的云端账本（version>0 表示同步过）
-    const cloudDefault = ledgers.filter((l) => l.is_default && Number(l.version || 0) > 0)
-    if (cloudDefault.length > 0) {
-      // 避免一堆同名空默认账本：选 updated_by 非空（云端来的）的
-      target = cloudDefault.find((l) => l.updated_by) || cloudDefault[0]
-    }
-  }
-  if (target && target.id !== currentId) {
-    if (SYNC_DEBUG) console.log('[sync] 智能切账本:', currentId ? currentId.slice(0,8) : '(none)', '->', target.id.slice(0,8), target.name)
-    ledgerStore.activeLedgerId = target.id
-    ledgerStore.recomputeBalances()
-  }
-}
-function currentHasDataLocal(id, hasDataFn) {
-  if (!id) return 0
-  return hasDataFn(id)
-}
-
-// ============================================================
 // 防抖触发器
 // ============================================================
 let _debounceTimer = null
 const DEBOUNCE_MS = 1500
 
 
-// 一键融合：把离线账本(localLedgerId)的数据并进云端账本(targetCloudLedgerId)
-export async function mergeLocalIntoCloudLedger(localLedgerId, targetCloudLedgerId, userId) {
-  if (!localLedgerId || !targetCloudLedgerId) return { ok: false, error: 'invalid_ids' }
-  const txs = (await db.listAll('transactions')).filter((t) => t.ledger_id === localLedgerId && t.deleted_at == null)
-  const bds = (await db.listAll('budgets')).filter((b) => b.ledger_id === localLedgerId && b.deleted_at == null)
-  if (txs.length === 0 && bds.length === 0) {
-    // 没数据可融，直接删掉空账本
-    await db.hardDelete('ledgers', localLedgerId)
-    return { ok: true, merged: 0 }
+// 通用账本合并：把 sourceLedgerId 的全部数据并入 targetLedgerId（支持任意本地/云端账本）。
+// 复用分类按 (type+name)、账户按 name 对齐；迁移流水与预算。
+// 同步区别（关键）：
+//   - 从未上云的记录（base_version===0，含游客草稿本及其中种子）-> hardDelete（云端本就没有）
+//   - 已上云的源账本及其重复账户/分类（base_version>0）-> softDelete（写 deleted_at + dirty，云端同步删除，不复活）
+// pushDirty=true 时合并完成后立即把 dirty 记录推上云
+export async function mergeLedgerIntoTarget(sourceLedgerId, targetLedgerId, { userId = null, pushDirty = true } = {}) {
+  if (!sourceLedgerId || !targetLedgerId || sourceLedgerId === targetLedgerId) {
+    return { ok: false, error: 'invalid_ids' }
   }
-  const localAccounts = await db.listAll('accounts')
-  const localCategories = await db.listAll('categories')
-  const cloudAccounts = (await db.listAll('accounts')).filter((a) => a.ledger_id === targetCloudLedgerId && a.deleted_at == null)
-  const cloudCategories = (await db.listAll('categories')).filter((c) => c.ledger_id === targetCloudLedgerId && c.deleted_at == null)
+  const txs = (await db.listAll('transactions')).filter((t) => t.ledger_id === sourceLedgerId && t.deleted_at == null)
+  const bds = (await db.listAll('budgets')).filter((b) => b.ledger_id === sourceLedgerId && b.deleted_at == null)
+  const allAccounts = await db.listAll('accounts')
+  const allCategories = await db.listAll('categories')
+  const cloudAccounts = allAccounts.filter((a) => a.ledger_id === targetLedgerId && a.deleted_at == null)
+  const cloudCategories = allCategories.filter((c) => c.ledger_id === targetLedgerId && c.deleted_at == null)
 
-  // --- 分类对齐 (type, name) ---
-  const catMap = {} // localCatId -> cloudCatId
-  const localCats = localCategories.filter((c) => c.ledger_id === localLedgerId && c.deleted_at == null)
+  // --- 分类对齐（type+name）---
+  const catMap = {} // sourceCatId -> targetCatId
+  const localCats = allCategories.filter((c) => c.ledger_id === sourceLedgerId && c.deleted_at == null)
   for (const lc of localCats) {
     const target = cloudCategories.find((cc) => cc.type === lc.type && cc.name === lc.name)
     if (target) {
-      catMap[lc.id] = target.id
-    } else {
-      // 云端没有同名分类 -> 把该分类迁移到云端账本并标 dirty
-      lc.ledger_id = targetCloudLedgerId
+      catMap[lc.id] = target.id // 同名：映射到云端，源项归入待删
+    } else if (lc.base_version && Number(lc.base_version) > 0) {
+      // 已上云且目标无同名 -> 迁入目标账本（dirty，推上云时云端新建）
+      lc.ledger_id = targetLedgerId
       lc.sync_status = 'dirty'
       lc.base_version = 0
       await db.put('categories', lc)
       catMap[lc.id] = lc.id
     }
+    // base_version===0 且无同名：留在原位，随后 hardDelete
   }
-  // 未被流水/预算引用的本地分类：直接迁移（保留）
-  const referencedCatIds = new Set([...txs, ...bds].map((x) => x.category_id).filter(Boolean))
+  // 同名（重复）源分类：base_version>0 走 softDelete，否则 hardDelete
   for (const lc of localCats) {
-    if (!referencedCatIds.has(lc.id)) {
-      lc.ledger_id = targetCloudLedgerId
-      lc.sync_status = 'dirty'
-      lc.base_version = 0
-      await db.put('categories', lc)
+    if (catMap[lc.id] && catMap[lc.id] !== lc.id) {
+      if (lc.base_version && Number(lc.base_version) > 0) await db.softDelete('categories', lc.id)
+      else await db.hardDelete('categories', lc.id)
     }
   }
 
-  // --- 账户对齐 (name) ---
-  const accMap = {} // localAccId -> cloudAccId
-  const localAccs = localAccounts.filter((a) => a.ledger_id === localLedgerId && a.deleted_at == null)
+  // --- 账户对齐（name）---
+  const accMap = {} // sourceAccId -> targetAccId
+  const localAccs = allAccounts.filter((a) => a.ledger_id === sourceLedgerId && a.deleted_at == null)
   for (const la of localAccs) {
     const target = cloudAccounts.find((ca) => ca.name === la.name)
     if (target) {
-      accMap[la.id] = target.id
-    } else {
-      la.ledger_id = targetCloudLedgerId
+      accMap[la.id] = target.id // 同名：映射，源项归入待删
+    } else if (la.base_version && Number(la.base_version) > 0) {
+      la.ledger_id = targetLedgerId
       la.sync_status = 'dirty'
       la.base_version = 0
       await db.put('accounts', la)
       accMap[la.id] = la.id
     }
+    // base_version===0 且无同名：留在原位，随后 hardDelete
   }
-  // 未被流水引用的本地账户：迁移保留
-  const referencedAccIds = new Set(txs.flatMap((x) => [x.account_id, x.target_account_id]).filter(Boolean))
   for (const la of localAccs) {
-    if (!referencedAccIds.has(la.id)) {
-      la.ledger_id = targetCloudLedgerId
-      la.sync_status = 'dirty'
-      la.base_version = 0
-      await db.put('accounts', la)
+    if (accMap[la.id] && accMap[la.id] !== la.id) {
+      if (la.base_version && Number(la.base_version) > 0) await db.softDelete('accounts', la.id)
+      else await db.hardDelete('accounts', la.id)
     }
   }
 
   // --- 迁移流水与预算 ---
   for (const t of txs) {
-    t.ledger_id = targetCloudLedgerId
+    t.ledger_id = targetLedgerId
     t.sync_status = 'dirty'
     t.base_version = 0
     if (t.category_id && catMap[t.category_id]) t.category_id = catMap[t.category_id]
@@ -747,32 +765,29 @@ export async function mergeLocalIntoCloudLedger(localLedgerId, targetCloudLedger
     await db.put('transactions', t)
   }
   for (const b of bds) {
-    b.ledger_id = targetCloudLedgerId
+    b.ledger_id = targetLedgerId
     b.sync_status = 'dirty'
     b.base_version = 0
     if (b.category_id && catMap[b.category_id]) b.category_id = catMap[b.category_id]
     await db.put('budgets', b)
   }
 
-  // --- 清理被掏空的本地账本 + 未迁移的重复种子账户/分类 ---
-  await db.hardDelete('ledgers', localLedgerId)
-  const remainingAccs = localAccounts.filter((a) => a.ledger_id === localLedgerId && !referencedAccIds.has(a.id))
-  for (const a of remainingAccs) {
-    if (a.base_version <= 0 && a.sync_status !== 'dirty') await db.hardDelete('accounts', a.id)
-  }
-  const remainingCats = localCategories.filter((c) => c.ledger_id === localLedgerId && !referencedCatIds.has(c.id))
-  for (const c of remainingCats) {
-    if (c.base_version <= 0 && c.sync_status !== 'dirty') await db.hardDelete('categories', c.id)
+  // --- 删除被掏空的源账本：已上云 -> softDelete（云端同步删，不复活）；从未上云 -> hardDelete ---
+  const src = (await db.listAll('ledgers')).find((l) => l.id === sourceLedgerId)
+  if (src && src.base_version && Number(src.base_version) > 0) {
+    await db.softDelete('ledgers', sourceLedgerId)
+  } else {
+    await db.hardDelete('ledgers', sourceLedgerId)
   }
 
   // --- 切到目标账本 + 刷新 + 立即 push ---
   const liveStore = useLedgerStore()
-  liveStore.activeLedgerId = targetCloudLedgerId
+  liveStore.activeLedgerId = targetLedgerId
   await liveStore.reloadFromDb()
-  if (userId) {
+  if (pushDirty && userId) {
     await pushDirtyChanges(userId)
   }
-  if (SYNC_DEBUG) console.log('[sync] 融合完成：本地', txs.length, '流水 +', bds.length, '预算 -> 云端账本', targetCloudLedgerId.slice(0,8))
+  if (SYNC_DEBUG) console.log('[sync] 合并完成：', sourceLedgerId.slice(0,8), '->', targetLedgerId.slice(0,8), '流水', txs.length, '预算', bds.length)
   return { ok: true, merged: txs.length + bds.length }
 }
 

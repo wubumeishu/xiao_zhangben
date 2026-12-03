@@ -13,7 +13,10 @@ PC 左右分栏「我的(本地) vs 云端」，手机上下堆叠；高亮差�
 
     <view v-else class="cm-list">
       <view v-for="(c, i) in conflicts" :key="c.table + ':' + c.id" class="cm-conflict">
-        <text class="cm-conflict-head">{{ tableLabel(c.table) }} · {{ shortId(c.id) }}</text>
+        <view class="cm-conflict-head-row">
+          <text class="cm-conflict-head">{{ subjectLabel(c) }}</text>
+          <text class="cm-conflict-subid">{{ tableLabel(c.table) }} · {{ shortId(c.id) }}</text>
+        </view>
 
         <!-- PC 左右分栏 / 手机上下堆叠：同一套结构，靠 CSS 换向 -->
         <view class="cm-cols">
@@ -29,7 +32,7 @@ PC 左右分栏「我的(本地) vs 云端」，手机上下堆叠；高亮差�
                 :class="{ 'is-diff': f.differ }"
               >
                 <text class="cm-field-key">{{ f.label }}</text>
-                <text class="cm-field-val">{{ fieldText(f.key, c.client_record) }}</text>
+                <text class="cm-field-val">{{ fieldText(f.key, c.client_record, c) }}</text>
               </view>
             </view>
           </view>
@@ -46,7 +49,7 @@ PC 左右分栏「我的(本地) vs 云端」，手机上下堆叠；高亮差�
                 :class="{ 'is-diff': f.differ }"
               >
                 <text class="cm-field-key">{{ f.label }}</text>
-                <text class="cm-field-val">{{ fieldText(f.key, c.cloud_record) }}</text>
+                <text class="cm-field-val">{{ fieldText(f.key, c.cloud_record, c) }}</text>
               </view>
             </view>
           </view>
@@ -101,15 +104,69 @@ export default {
       reload()
     })
 
+    const TX_TYPE_LABELS = { expense: '支出', income: '收入', transfer: '转账' }
+
+    // 本地 store 里的名字查找（把 id 翻译成可读名字）
+    function nameOf(id, kind) {
+      if (!id || !props.ledgerStore) return null
+      if (kind === 'category') {
+        const c = props.ledgerStore.categories.find((x) => x.id === id)
+        return c ? c.name : null
+      }
+      if (kind === 'account') {
+        const a = props.ledgerStore.accounts.find((x) => x.id === id)
+        return a ? a.name : null
+      }
+      if (kind === 'ledger') {
+        const l = props.ledgerStore.ledgers.find((x) => x.id === id)
+        return l ? l.name : null
+      }
+      return null
+    }
+    // 某条记录自身的「名字」（账本/分类/账户/账户类型有 name；流水/预算没有 -> null）
+    function recordName(c) {
+      const rec = c.client_record || c.cloud_record
+      if (!rec) return null
+      const t = c.table
+      if (t === 'ledgers' || t === 'categories' || t === 'accounts' || t === 'account_types') {
+        return rec.name || null
+      }
+      return null
+    }
+    // 头部友好标题：账本/分类/账户 -> 显示名字；流水/预算 -> 显示 分类名+金额
+    function subjectLabel(c) {
+      const nm = recordName(c)
+      if (nm) return nm
+      // 流水：类型 + 分类名 + 金额
+      const rec = c.client_record || c.cloud_record
+      if (c.table === 'transactions' && rec) {
+        const ty = TX_TYPE_LABELS[rec.type] || rec.type || ''
+        const cat = rec.category_id ? nameOf(rec.category_id, 'category') : null
+        const amt = rec.amount != null ? '¥' + Number(rec.amount).toFixed(2) : ''
+        return [ty, cat, amt].filter(Boolean).join(' · ') || '流水'
+      }
+      if (c.table === 'budgets' && rec) {
+        const cat = rec.category_id ? nameOf(rec.category_id, 'category') : '总预算'
+        return '预算 · ' + cat
+      }
+      return tableLabel(c.table)
+    }
     function tableLabel(t) { return TABLE_LABELS[t] || t }
     function shortId(id) { return id ? String(id).slice(0, 6) : '' }
-    function fieldText(key, rec) {
+    function fieldText(key, rec, c) {
       if (!rec) return ''
       if (key === 'deleted_at') return rec.deleted_at ? '已删除' : '—'
       const v = rec[key]
       if (v == null) return '—'
       if (key === 'occurred_at') return String(v).slice(0, 16).replace('T', ' ')
       if (typeof v === 'boolean') return v ? '是' : '否'
+      // id 字段：翻译成可读名字（找不到再退回短 id）
+      const kindMap = { ledger_id: 'ledger', category_id: 'category', account_id: 'account', target_account_id: 'account' }
+      if (key === 'type' && c && c.table === 'transactions') return TX_TYPE_LABELS[v] || String(v)
+      if (kindMap[key]) {
+        const nm = nameOf(v, kindMap[key])
+        return nm || (String(v).length > 8 ? String(v).slice(0, 6) + '…' : String(v))
+      }
       return String(v)
     }
 
@@ -151,6 +208,7 @@ export default {
 
     return {
       conflicts, tableLabel, shortId, fieldText, diffFields,
+      subjectLabel, recordName, nameOf,
       choose,
     }
   },
@@ -184,7 +242,9 @@ export default {
   padding: 12px;
   background: #F7F8FA;
 }
-.cm-conflict-head { font-size: 12px; color: #6B7280; font-weight: 600; display: block; margin-bottom: 8px; }
+.cm-conflict-head-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.cm-conflict-head { font-size: 13px; color: #111827; font-weight: 700; }
+.cm-conflict-subid { font-size: 11px; color: #9CA3AF; font-weight: 500; }
 
 /* 对比区：PC 左右 / 手机上下 */
 .cm-cols { display: flex; flex-direction: column; gap: 10px; }

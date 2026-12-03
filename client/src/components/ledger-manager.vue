@@ -19,8 +19,29 @@
         <text v-if="l.is_default" class="lm-tag">默认</text>
         <view class="lm-actions" @click.stop>
           <view class="lm-act" @click="startRename(l)"><text>✎</text></view>
-          <view v-if="!l.is_default" class="lm-act lm-act-del" @click="confirmDelete(l)"><text>🗑</text></view>
+          <view v-if="!l.is_default" class="lm-act lm-act-merge" @click="startMerge(l)"><text title="合并到…">⇥</text></view>
+          <view v-if="!l.is_default" class="lm-act lm-act-def" @click="doSetDefault(l)"><text title="设为默认">★</text></view>
+          <view v-if="ledgers.length >= 2" class="lm-act lm-act-del" @click="confirmDelete(l)"><text title="删除">🗑</text></view>
         </view>
+      </view>
+    </view>
+
+    <!-- 合并目标选择（常驻「合并到…」，账本数 >= 2 时可用） -->
+    <view v-if="mergingSource" class="lm-rename">
+      <text class="lm-merge-title">把「{{ nameOf(mergingSource) }}」合并到…</text>
+      <view
+        v-for="l in ledgers"
+        :key="l.id"
+        v-show="l.id !== mergingSource"
+        class="lm-merge-item"
+        @click="confirmMerge(l.id)"
+      >
+        <text class="lm-icon">{{ l.icon }}</text>
+        <text class="lm-name">{{ l.name }}</text>
+        <text v-if="l.is_default" class="lm-tag">默认</text>
+      </view>
+      <view class="lm-merge-actions">
+        <view class="lm-btn" @click="mergingSource = null"><text>取消</text></view>
       </view>
     </view>
 
@@ -62,6 +83,7 @@
 <script>
 import { ref, computed } from 'vue'
 import { useLedgerStore } from '../store/ledger.js'
+import { mergeLedgerIntoTarget } from '../services/syncEngine.js'
 
 export default {
   name: 'LedgerManager',
@@ -71,6 +93,16 @@ export default {
 
     const ledgers = computed(() => store.ledgers.filter((l) => l.deleted_at == null))
     const activeId = computed(() => store.activeLedgerId)
+
+    function nameOf(id) {
+      if (!id) return ''
+      const l = store.ledgers.find((x) => x.id === id)
+      return l ? l.name : ''
+    }
+    // 该账本下有效流水数（用于删除提示）
+    function txCount(id) {
+      return store.transactions.filter((t) => t.ledger_id === id && t.deleted_at == null).length
+    }
 
     function pickLedger(id) {
       if (id === store.activeLedgerId) return
@@ -95,17 +127,54 @@ export default {
       uni.showToast({ title: '已重命名', icon: 'success' })
     }
 
-    // 删除
+    // 删除（账本数 >= 2 时任意账本可删；按流水数给不同提示）
     function confirmDelete(l) {
+      const n = txCount(l.id)
+      const content = n === 0
+        ? '确定删除账本「' + l.name + '」？'
+        : '账本「' + l.name + '」包含 ' + n + ' 笔流水，删除后账本与流水将一并移除。如需保留流水请先使用『合并』功能，确定仍要删除？'
       uni.showModal({
         title: '删除账本',
-        content: '确定删除「' + l.name + '」？该账本下的账户、流水、预算将一并移除。',
+        content,
         confirmText: '删除',
         confirmColor: '#EF4444',
         success: (res) => {
           if (res.confirm) {
             store.deleteLedger(l.id)
             uni.showToast({ title: '已删除', icon: 'success' })
+          }
+        },
+      })
+    }
+
+    // 设为默认
+    function doSetDefault(l) {
+      if (l.is_default) return
+      store.setDefaultLedger(l.id)
+      uni.showToast({ title: '已设为默认', icon: 'success' })
+    }
+
+    // 合并到…（账本数 >= 2 时每个账本可发起，复用通用 mergeLedgerIntoTarget）
+    const mergingSource = ref(null)
+    function startMerge(l) {
+      if (ledgers.value.length < 2) return
+      mergingSource.value = l.id
+    }
+    function confirmMerge(targetId) {
+      const src = mergingSource.value
+      mergingSource.value = null
+      if (!src || src === targetId) return
+      uni.showModal({
+        title: '合并账本',
+        content: '把「' + nameOf(src) + '」的流水与预算合并进「' + nameOf(targetId) + '」？合并后源账本将被移除（云端同步删除）。',
+        confirmText: '合并',
+        success: (res) => {
+          if (res.confirm) {
+            // 本地合并 + 标 dirty；已登录时由同步引擎防抖自动推上云（云端同步删除源账本）
+            mergeLedgerIntoTarget(src, targetId, { userId: null, pushDirty: false }).then(() => {
+              uni.showToast({ title: '已合并', icon: 'success' })
+              emit('switched', targetId)
+            })
           }
         },
       })
@@ -130,8 +199,10 @@ export default {
 
     return {
       ledgers, activeId, pickLedger,
+      nameOf, txCount,
       renamingId, renameVal, startRename, doRename,
-      confirmDelete,
+      confirmDelete, doSetDefault,
+      mergingSource, startMerge, confirmMerge,
       creating, createName, startCreate, doCreate,
     }
   },
@@ -190,6 +261,18 @@ export default {
 .lm-act:active { background: #EAEDF2; }
 .lm-act-del { background: #FEF2F2; }
 .lm-act-del:active { background: #FECACA; }
+.lm-act-merge { background: #EFF6FF; }
+.lm-act-merge:active { background: #DBEAFE; }
+.lm-act-def { background: #FFF7E6; }
+.lm-act-def:active { background: #FDE7C4; }
+.lm-merge-title { font-size: 12px; color: #6B7280; font-weight: 600; display: block; margin-bottom: 8px; }
+.lm-merge-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 10px; border-radius: 8px; cursor: pointer;
+  background: #F7F8FA; margin-bottom: 6px;
+}
+.lm-merge-item:active { background: #EFF6FF; }
+.lm-merge-actions { display: flex; margin-top: 4px; }
 
 .lm-create {
   margin-top: 10px;
