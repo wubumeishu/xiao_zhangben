@@ -11,8 +11,24 @@ PC 左右分栏「我的(本地) vs 云端」，手机上下堆叠；高亮差�
       <text>暂无差异，已全部同步 ✓</text>
     </view>
 
+    <!-- 批量处理栏：冲突 >= 2 时固定顶部，一键全量处理（千条差异不逐条点） -->
+    <view v-if="conflicts.length >= 2" class="cm-batch-bar">
+      <view class="cm-batch-info">
+        <text class="cm-batch-count">共 {{ conflicts.length }} 条差异</text>
+        <text class="cm-batch-hint" v-if="conflicts.length > 50">下方仅显示前 50 条，其余建议用批量处理</text>
+      </view>
+      <view class="cm-batch-actions">
+        <view class="cm-btn cm-btn-local" :class="{ 'is-busy': batchBusy }" @click="batchResolve('keep_local')"
+          ><text>{{ batchBusy ? '处理中…' : '全部用我的' }}</text></view>
+        <view class="cm-btn cm-btn-cloud" :class="{ 'is-busy': batchBusy }" @click="batchResolve('keep_cloud')"
+          ><text>{{ batchBusy ? '处理中…' : '全部用云端的' }}</text></view>
+        <view class="cm-btn cm-btn-both" :class="{ 'is-busy': batchBusy }" @click="batchResolve('keep_both')"
+          ><text>{{ batchBusy ? '处理中…' : '全部两边都留' }}</text></view>
+      </view>
+    </view>
+
     <view v-else class="cm-list">
-      <view v-for="(c, i) in conflicts" :key="c.table + ':' + c.id" class="cm-conflict">
+      <view v-for="(c, i) in visibleConflicts" :key="c.table + ':' + c.id" class="cm-conflict">
         <view class="cm-conflict-head-row">
           <text class="cm-conflict-head">{{ subjectLabel(c) }}</text>
           <text class="cm-conflict-subid">{{ tableLabel(c.table) }} · {{ shortId(c.id) }}</text>
@@ -68,7 +84,7 @@ PC 左右分栏「我的(本地) vs 云端」，手机上下堆叠；高亮差�
 
 <script>
 import { ref, computed, onMounted } from 'vue'
-import { readConflicts, resolveConflict, onSyncStateChange } from '../services/syncEngine.js'
+import { readConflicts, resolveConflict, resolveAllConflicts, onSyncStateChange } from '../services/syncEngine.js'
 
 const TABLE_LABELS = {
   ledgers: '账本', accounts: '账户', categories: '分类',
@@ -206,10 +222,45 @@ export default {
       }
     }
 
+    // ---- 批量处理（千条差异一键，绝不逐条发 HTTP）----
+    const batchBusy = ref(false)
+    const BATCH_PREVIEW = 50
+    const visibleConflicts = computed(() => conflicts.value.slice(0, BATCH_PREVIEW))
+    async function batchResolve(choice) {
+      const uid = props.userId
+      if (!uid || batchBusy.value) return
+      const total = conflicts.value.length
+      const label = choice === 'keep_local' ? '全部用我的' : choice === 'keep_cloud' ? '全部用云端的' : '全部两边都留'
+      // 二次确认（醒目）
+      uni.showModal({
+        title: '确认批量处理',
+        content: '将把当前 ' + total + ' 条差异全部「' + label + '」，确定继续？',
+        confirmText: '确定',
+        cancelText: '取消',
+        success: async (r) => {
+          if (!r.confirm) return
+          batchBusy.value = true
+          try {
+            const res = await resolveAllConflicts(uid, choice)
+            reload()
+            emit('resolved', 'batch', total)
+            uni.showToast({
+              title: '已批量处理 ' + (res ? res.resolved : total) + ' 条',
+              icon: 'success',
+            })
+          } catch (e) {
+            uni.showToast({ title: '批量处理失败，请重试', icon: 'none' })
+          } finally {
+            batchBusy.value = false
+          }
+        },
+      })
+    }
+
     return {
-      conflicts, tableLabel, shortId, fieldText, diffFields,
+      conflicts, visibleConflicts, batchBusy, tableLabel, shortId, fieldText, diffFields,
       subjectLabel, recordName, nameOf,
-      choose,
+      choose, batchResolve,
     }
   },
 }
@@ -235,6 +286,18 @@ export default {
 }
 .cm-close:active { background: #EAEDF2; }
 .cm-empty { padding: 30px; text-align: center; color: #10B981; font-size: 13px; }
+/* 批量处理栏（千条差异一键） */
+.cm-batch-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 10px 12px; margin-bottom: 10px;
+  background: #FFF8F0; border: 1px solid #FDE5CC; border-radius: 10px;
+}
+.cm-batch-info { display: flex; flex-direction: column; gap: 2px; }
+.cm-batch-count { font-size: 13px; font-weight: 700; color: #B45309; }
+.cm-batch-hint { font-size: 11px; color: #B45309; opacity: 0.8; }
+.cm-batch-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.cm-batch-bar .cm-btn { padding: 7px 12px; font-size: 12px; }
+.cm-batch-bar .cm-btn.is-busy { opacity: 0.55; pointer-events: none; }
 .cm-list { display: flex; flex-direction: column; gap: 12px; }
 .cm-conflict {
   border: 1px solid #EAEDF2;

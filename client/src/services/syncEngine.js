@@ -154,6 +154,32 @@ function businessFields(table, record) {
   return out
 }
 
+// 判定「假冲突」：两边均已软删除，或所有业务字段 + 软删除标记完全一致。
+// 这类差异无实质分歧，应直接对齐云端版本号（synced），不进冲突清单。
+function isFalseConflict(table, local, cloudRec) {
+  if (!local) return false
+  const localDeleted = !!local.deleted_at
+  const cloudDeleted = !!cloudRec.deleted_at
+  if (localDeleted && cloudDeleted) return true // 两边都删了
+  const lfields = businessFields(table, local)
+  const cfields = businessFields(table, cloudRec)
+  const keys = new Set([...Object.keys(lfields), ...Object.keys(cfields)])
+  for (const k of keys) {
+    const lv = lfields[k], cv = cfields[k]
+    const empty = (v) => v == null || v === ''
+    if (empty(lv) && empty(cv)) continue
+    // 数值宽松比较
+    if (typeof lv === 'number' || typeof cv === 'number') {
+      if (Number(lv) !== Number(cv)) return false
+    } else if (String(lv) !== String(cv)) {
+      return false
+    }
+  }
+  // 业务字段全一致但软删除标记不同 -> 是真冲突（一方删一方留）
+  if (localDeleted !== cloudDeleted) return false
+  return true
+}
+
 function localRecordToPush(table, record) {
   const obj = {
     id: record.id,
@@ -554,6 +580,12 @@ async function applyPull(records, userId) {
       try { local = await db.get(table, cloudRec.id) } catch (e) { local = null }
 
       if (local && local.sync_status === 'dirty') {
+        // 假冲突（两边均已删除 / 业务字段完全一致）：直接对齐云端版本号并置 synced，不进清单
+        if (isFalseConflict(table, local, cloudRec)) {
+          const aligned = { ...local, version: cloudRec.version, base_version: cloudRec.version, sync_status: 'synced' }
+          await db.put(table, aligned)
+          continue
+        }
         newConflicts.push({
           table,
           id: cloudRec.id,
@@ -661,6 +693,96 @@ export async function resolveConflict(userId, ledgerStore, conflict, choice) {
   }
 
   return { ok: false, error: 'unknown_choice' }
+}
+
+/**
+ * 批量解决全部冲突（千条差异一键处理，绝不逐条发 HTTP）。
+ * choice: 'keep_local' | 'keep_cloud' | 'keep_both'
+ * - 先在本地循环写完 IndexedDB（keep_local 把 base_version 对齐云端并置 dirty；keep_cloud 对齐云端置 synced；keep_both 克隆本地为新 UUID）
+ * - 只调用一次 useLedgerStore().reloadFromDb()
+ * - 只发一次批量 pushChanges()（把 keep_local 改动的记录一次性推上云）
+ * - 最后清空冲突清单 + _notify()
+ */
+export async function resolveAllConflicts(userId, choice) {
+  const all = readConflicts(userId)
+  if (!all.length) return { resolved: 0, pushed: 0, conflicts: 0 }
+  const ledgerStore = useLedgerStore()
+  const pushTables = {}
+  let toPush = 0
+
+  for (const c of all) {
+    const { table, id, cloud_record } = c
+    let rec
+    try { rec = await db.get(table, id) } catch (e) { rec = null }
+
+    if (choice === 'keep_local') {
+      if (rec) {
+        rec.base_version = cloud_record.version
+        rec.sync_status = 'dirty'
+        await db.put(table, rec)
+        pushTables[table] = pushTables[table] || []
+        pushTables[table].push(rec)
+        toPush++
+      }
+    } else if (choice === 'keep_cloud') {
+      const merged = rec
+        ? { ...rec, ...businessFields(table, cloud_record), version: cloud_record.version, base_version: cloud_record.version, updated_at: cloud_record.updated_at, deleted_at: cloud_record.deleted_at, updated_by: cloud_record.updated_by, sync_status: 'synced' }
+        : { ...syncMeta(), id, ...businessFields(table, cloud_record), version: cloud_record.version, base_version: cloud_record.version, updated_at: cloud_record.updated_at, deleted_at: cloud_record.deleted_at, updated_by: cloud_record.updated_by, sync_status: 'synced' }
+      await db.put(table, merged)
+    } else if (choice === 'keep_both') {
+      const cloudMerged = rec
+        ? { ...rec, ...businessFields(table, cloud_record), version: cloud_record.version, base_version: cloud_record.version, updated_at: cloud_record.updated_at, deleted_at: cloud_record.deleted_at, updated_by: cloud_record.updated_by, sync_status: 'synced' }
+        : { ...syncMeta(), id, ...businessFields(table, cloud_record), version: cloud_record.version, base_version: cloud_record.version, updated_at: cloud_record.updated_at, deleted_at: cloud_record.deleted_at, updated_by: cloud_record.updated_by, sync_status: 'synced' }
+      await db.put(table, cloudMerged)
+      const localFields = businessFields(table, c.client_record || rec || {})
+      const clone = {
+        ...syncMeta(),
+        id: uuid(),
+        ...localFields,
+        deleted_at: null,
+        version: 1,
+        base_version: 0,
+        sync_status: 'dirty',
+      }
+      await db.put(table, clone)
+      pushTables[table] = pushTables[table] || []
+      pushTables[table].push(clone)
+      toPush++
+    }
+  }
+
+  // 只重算一次 + 只批量推送一次
+  await ledgerStore.reloadFromDb()
+  let pushed = 0
+  let newConflicts = 0
+  if (toPush > 0) {
+    const changes = {}
+    for (const t of Object.keys(pushTables)) {
+      changes[t] = pushTables[t].map((r) => localRecordToPush(t, r))
+    }
+    const pushRes = await pushChanges(changes)
+    if (pushRes.ok) {
+      const acc = (pushRes.data && pushRes.data.accepted) || []
+      const conf = (pushRes.data && pushRes.data.conflicts) || []
+      for (const a of acc) await applyAccepted(a.table, a.id, a.new_version)
+      pushed = acc.length
+      newConflicts = conf.length
+      if (conf.length > 0) {
+        writeConflicts(userId, mergeConflicts(readConflicts(userId), conf))
+        for (const c of conf) await markLocalConflict(c.table, c.id)
+      }
+    }
+  }
+
+  // 清空本轮已处理的冲突清单
+  const remaining = readConflicts(userId).filter((c) =>
+    !(all.some((x) => x.table === c.table && x.id === c.id) && choice !== 'keep_both')
+  )
+  // keep_local/keep_cloud 处理完即移除；keep_both 移除原冲突（克隆已单独推）
+  writeConflicts(userId, remaining)
+
+  _notify()
+  return { resolved: all.length, pushed, conflicts: newConflicts, remaining: remaining.length }
 }
 
 function removeConflict(userId, table, id) {

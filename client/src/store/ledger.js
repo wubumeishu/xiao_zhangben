@@ -257,11 +257,23 @@ export const useLedgerStore = defineStore('ledger', {
       if (alive.length <= 1) return
       // 1) 删除账本本体（软删除，标 dirty 同步清除云端）
       await db.softDelete('ledgers', id)
-      // 2) 名下账户/分类/流水/预算 一并软删除（标 dirty，同步清除云端）
-      for (const a of (await db.listAll('accounts')).filter((x) => x.ledger_id === id && x.deleted_at == null)) await db.softDelete('accounts', a.id)
-      for (const c of (await db.listAll('categories')).filter((x) => x.ledger_id === id && x.deleted_at == null)) await db.softDelete('categories', c.id)
-      for (const t of (await db.listAll('transactions')).filter((x) => x.ledger_id === id && x.deleted_at == null)) await db.softDelete('transactions', t.id)
-      for (const b of (await db.listAll('budgets')).filter((x) => x.ledger_id === id && x.deleted_at == null)) await db.softDelete('budgets', b.id)
+      // 2) 名下子记录：从未上云（base_version === 0）直接 hardDelete（不推云端、不造假冲突）；
+      //    已上云（base_version > 0）走 softDelete 标 dirty 同步清除云端。
+      //    这是删账本「上千条差异」的源头去噪：本地种子/本地新建数据根本不用推给云端。
+      const delChild = async (table) => {
+        const rows = (await db.listAll(table)).filter((x) => x.ledger_id === id && x.deleted_at == null)
+        for (const r of rows) {
+          if ((r.base_version || 0) === 0) {
+            await db.hardDelete(table, r.id)
+          } else {
+            await db.softDelete(table, r.id)
+          }
+        }
+      }
+      await delChild('accounts')
+      await delChild('categories')
+      await delChild('transactions')
+      await delChild('budgets')
       // 3) 刷新本地集合
       this.ledgers = await db.listAll('ledgers')
       this.accounts = await db.listAll('accounts')

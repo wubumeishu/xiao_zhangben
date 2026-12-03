@@ -97,6 +97,36 @@ def _extract_fields(table: str, record: SyncRecord) -> dict[str, Any]:
     return out
 
 
+def _business_fields_identical(table: str, record: SyncRecord, existing: Any, fields: dict[str, Any]) -> bool:
+    """判断客户端推送记录与云端现有记录的所有业务字段是否完全一致（幂等判定）。
+
+    仅比较该表白名单内的业务字段 + 软删除标记 deleted_at。
+    一致则视为「无实质变更」，可幂等接受、不制造冲突。
+    数值型字段做宽松比较（0 == 0.0）。
+    """
+    def _norm(v: Any) -> Any:
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+        return v
+
+    # 客户端侧：白名单字段
+    for f, cv in fields.items():
+        ev = getattr(existing, f, None)
+        # 两边都空（None / ''）视为一致
+        if (cv in (None, "") and ev in (None, "")):
+            continue
+        if _norm(cv) != _norm(ev):
+            return False
+    # 软删除标记一致性（客户端 deleted_at 非空 <=> 云端 deleted_at 非空）
+    client_deleted = bool(record.deleted_at)
+    cloud_deleted = bool(getattr(existing, "deleted_at", None))
+    if client_deleted != cloud_deleted:
+        return False
+    return True
+
+
 def _ensure_ledger_member(db: Session, ledger_id: str, user_id: str) -> None:
     """幂等地确保用户在 ledger_members 中拥有该账本（缺失时补 owner）。"""
     existing = (
@@ -219,6 +249,30 @@ def _process_record(
     if table == "ledgers":
         # 该账本云端已存在但用户可能缺 ledger_members 记录（早期 500 / 孤儿）：补 owner（幂等）
         _ensure_ledger_member(db, record.id, user.id)
+
+    # ── 幂等免冲突保护：删账本会级联推上千条软删除，绝大多数云端已是同状态 ──
+    # 1) 两边均已软删除 -> 幂等成功，直接接受（对齐云端 version），不再制造冲突
+    client_deleted = bool(record.deleted_at)
+    cloud_deleted = bool(getattr(existing, "deleted_at", None))
+    if client_deleted and cloud_deleted:
+        return SyncAccepted(
+            table=table,
+            id=record.id,
+            new_version=existing.version,  # 保持不变，仅确认幂等
+            updated_at=existing.updated_at,
+        ), None
+    # 2) 所有业务字段完全一致（含软删除标记一致）且仅 version 落后 -> 幂等对齐，免冲突
+    if _business_fields_identical(table, record, existing, fields):
+        # 云端 version 可能比本地 base_version 新（被另一端推过），把本地对齐到云端 version
+        if existing.version > record.base_version:
+            record.base_version = existing.version
+        return SyncAccepted(
+            table=table,
+            id=record.id,
+            new_version=existing.version,
+            updated_at=existing.updated_at,
+        ), None
+
     if existing.version == record.base_version:
         # 无冲突：更新业务字段 + 软删除标记
         for k, v in fields.items():
