@@ -18,8 +18,16 @@
         <div class="card kpi-card"><div class="kpi-label">数据库体积</div><div class="kpi-value">{{ formatBytes(data.db_size_bytes) }}</div><div class="kpi-sub"><span class="kpi-sub-item">SQLite dev.db</span></div></div>
       </div>
       <div class="chart-grid">
-        <div class="card chart-card"><h2 class="chart-title">近 14 天新增用户 &amp; 流水趋势</h2><div ref="trendRef" class="chart-box"></div></div>
-        <div class="card chart-card"><h2 class="chart-title">访问终端分布</h2><div ref="platformRef" class="chart-box"></div></div>
+        <div class="card chart-card">
+          <h2 class="chart-title">近 14 天新增用户 &amp; 流水趋势</h2>
+          <div ref="trendRef" class="chart-box"></div>
+          <div v-if="chartError" class="chart-err">图表渲染失败：{{ chartError }}</div>
+        </div>
+        <div class="card chart-card">
+          <h2 class="chart-title">访问终端分布</h2>
+          <div ref="platformRef" class="chart-box"></div>
+          <div v-if="chartError" class="chart-err">图表渲染失败：{{ chartError }}</div>
+        </div>
       </div>
     </template>
     <div v-if="!data && !loading && !error" class="state-box"><p class="dim">暂无数据，点击右上角「刷新」重试</p></div>
@@ -34,12 +42,14 @@ import * as echarts from 'echarts'
 const data = ref(null)
 const loading = ref(false)
 const error = ref('')
+const chartError = ref('')
 const trendRef = ref(null)
 const platformRef = ref(null)
 
 let trendChart = null
 let platformChart = null
-let resizeTimer = null
+let roTrend = null
+let roPlatform = null
 
 function formatBytes(bytes) {
   if (bytes == null) return '-'
@@ -49,85 +59,118 @@ function formatBytes(bytes) {
   return (bytes / 1024 / 1024 / 1024).toFixed(2) + ' GB'
 }
 
+function safeInit(el, name) {
+  if (!el) {
+    console.error('[admin-chart] ' + name + ': 容器 ref 为空（DOM 尚未插入或 v-if 未满足）')
+    return null
+  }
+  if (el.clientHeight === 0 || el.clientWidth === 0) {
+    el.style.height = '320px'
+    console.warn('[admin-chart] ' + name + ': 容器 0 尺寸，已强制 320px 兜底')
+  }
+  try {
+    const chart = echarts.init(el)
+    console.info('[admin-chart] ' + name + ': 初始化成功 ' + el.clientWidth + 'x' + el.clientHeight)
+    return chart
+  } catch (e) {
+    console.error('[admin-chart] ' + name + ': echarts.init 失败', e)
+    chartError.value = e.message
+    return null
+  }
+}
+
+function renderTrend() {
+  if (!data.value) return
+  if (!trendChart) trendChart = safeInit(trendRef.value, 'trend')
+  if (!trendChart) return
+  try {
+    const dates = data.value.daily_trend?.dates || []
+    const users = data.value.daily_trend?.new_users || []
+    const txs = data.value.daily_trend?.new_transactions || []
+    trendChart.setOption({
+      tooltip: { trigger: 'axis' },
+      legend: { data: ['新增用户', '新增流水'], bottom: 0, textStyle: { color: '#6B7280' } },
+      grid: { left: 40, right: 40, top: 30, bottom: 40 },
+      xAxis: { type: 'category', data: dates.map((d) => String(d).slice(5)), axisLine: { lineStyle: { color: '#EAEDF2' } }, axisLabel: { color: '#6B7280' } },
+      yAxis: [
+        { type: 'value', name: '用户', axisLabel: { color: '#6B7280' }, splitLine: { lineStyle: { color: '#F3F4F6' } } },
+        { type: 'value', name: '流水', axisLabel: { color: '#6B7280' }, splitLine: { show: false } },
+      ],
+      series: [
+        { name: '新增用户', type: 'bar', yAxisIndex: 0, data: users, itemStyle: { color: '#2563EB', borderRadius: [4, 4, 0, 0] }, barWidth: 12 },
+        { name: '新增流水', type: 'line', yAxisIndex: 1, data: txs, smooth: true, lineStyle: { color: '#10B981', width: 2 }, itemStyle: { color: '#10B981' }, symbol: 'circle', symbolSize: 6 },
+      ],
+    })
+  } catch (e) {
+    console.error('[admin-chart] trend setOption 失败', e)
+    chartError.value = e.message
+  }
+}
+
+function renderPlatform() {
+  if (!data.value) return
+  if (!platformChart) platformChart = safeInit(platformRef.value, 'platform')
+  if (!platformChart) return
+  try {
+    const stats = data.value.platform_stats || { pc: 0, mobile: 0 }
+    platformChart.setOption({
+      tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+      legend: { bottom: 0, textStyle: { color: '#6B7280' } },
+      series: [
+        {
+          type: 'pie', radius: ['45%', '70%'], center: ['50%', '45%'],
+          avoidLabelOverlap: true,
+          itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+          label: { show: true, formatter: '{b}\n{c} 台' },
+          data: [
+            { name: 'PC 端', value: stats.pc || 0, itemStyle: { color: '#2563EB' } },
+            { name: '手机端', value: stats.mobile || 0, itemStyle: { color: '#10B981' } },
+          ],
+        },
+      ],
+    })
+  } catch (e) {
+    console.error('[admin-chart] platform setOption 失败', e)
+    chartError.value = e.message
+  }
+}
+
+function renderCharts() {
+  chartError.value = ''
+  nextTick().then(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      renderTrend()
+      renderPlatform()
+      if (roTrend) roTrend.disconnect()
+      if (roPlatform) roPlatform.disconnect()
+      if (trendRef.value) roTrend = new ResizeObserver(() => { if (trendChart) trendChart.resize() })
+      if (platformRef.value) roPlatform = new ResizeObserver(() => { if (platformChart) platformChart.resize() })
+      if (roTrend && trendRef.value) roTrend.observe(trendRef.value)
+      if (roPlatform && platformRef.value) roPlatform.observe(platformRef.value)
+    }))
+  })
+}
+
 async function load() {
   loading.value = true
   error.value = ''
   try {
     const d = await getOverview()
     data.value = d
+    // 关键修复：先关 loading，让 v-if="data && !loading" 为 true，DOM 才插入
+    loading.value = false
     await nextTick()
-    // 双保险：nextTick 后 DOM 已插入，再延一帧确保布局完成、canvas 拿到真实宽高，
-    // 避免 ECharts 在 0 尺寸容器上初始化导致白屏（用户实测图表不显示的最可能原因）
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    renderTrend()
-    renderPlatform()
-    // 初始化后强制 resize 一次，确保 canvas 尺寸与容器一致
-    setTimeout(() => { handleResize() }, 50)
+    renderCharts()
   } catch (e) {
     error.value = e.message || ('加载失败 (HTTP ' + (e.status || '?') + ')')
-  } finally {
     loading.value = false
   }
 }
 
-function renderTrend() {
-  if (!trendRef.value || !data.value) return
-  // 容器 0 尺寸时 ECharts 会渲染成空白，这里强制给一个最小高度兜底
-  if (trendRef.value.clientHeight === 0) trendRef.value.style.height = '320px'
-  if (!trendChart) trendChart = echarts.init(trendRef.value)
-  const dates = data.value.daily_trend?.dates || []
-  const users = data.value.daily_trend?.new_users || []
-  const txs = data.value.daily_trend?.new_transactions || []
-  trendChart.setOption({
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['新增用户', '新增流水'], bottom: 0, textStyle: { color: '#6B7280' } },
-    grid: { left: 40, right: 40, top: 30, bottom: 40 },
-    xAxis: { type: 'category', data: dates.map((d) => String(d).slice(5)), axisLine: { lineStyle: { color: '#EAEDF2' } }, axisLabel: { color: '#6B7280' } },
-    yAxis: [
-      { type: 'value', name: '用户', axisLabel: { color: '#6B7280' }, splitLine: { lineStyle: { color: '#F3F4F6' } } },
-      { type: 'value', name: '流水', axisLabel: { color: '#6B7280' }, splitLine: { show: false } },
-    ],
-    series: [
-      { name: '新增用户', type: 'bar', yAxisIndex: 0, data: users, itemStyle: { color: '#2563EB', borderRadius: [4, 4, 0, 0] }, barWidth: 12 },
-      { name: '新增流水', type: 'line', yAxisIndex: 1, data: txs, smooth: true, lineStyle: { color: '#10B981', width: 2 }, itemStyle: { color: '#10B981' }, symbol: 'circle', symbolSize: 6 },
-    ],
-  })
-}
-
-function renderPlatform() {
-  if (!platformRef.value || !data.value) return
-  if (platformRef.value.clientHeight === 0) platformRef.value.style.height = '320px'
-  if (!platformChart) platformChart = echarts.init(platformRef.value)
-  const stats = data.value.platform_stats || { pc: 0, mobile: 0 }
-  platformChart.setOption({
-    tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
-    legend: { bottom: 0, textStyle: { color: '#6B7280' } },
-    series: [
-      {
-        type: 'pie', radius: ['45%', '70%'], center: ['50%', '45%'],
-        avoidLabelOverlap: true,
-        itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
-        label: { show: true, formatter: '{b}\n{c} 台' },
-        data: [
-          { name: 'PC 端', value: stats.pc || 0, itemStyle: { color: '#2563EB' } },
-          { name: '手机端', value: stats.mobile || 0, itemStyle: { color: '#10B981' } },
-        ],
-      },
-    ],
-  })
-}
-
-function handleResize() {
-  clearTimeout(resizeTimer)
-  resizeTimer = setTimeout(() => {
-    if (trendChart) trendChart.resize()
-    if (platformChart) platformChart.resize()
-  }, 150)
-}
-
-onMounted(() => { load(); window.addEventListener('resize', handleResize) })
+onMounted(() => { load() })
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize)
+  if (roTrend) roTrend.disconnect()
+  if (roPlatform) roPlatform.disconnect()
   if (trendChart) { trendChart.dispose(); trendChart = null }
   if (platformChart) { platformChart.dispose(); platformChart = null }
 })
@@ -152,6 +195,7 @@ defineExpose({ refresh: load })
 .chart-card { padding: 18px 20px; }
 .chart-title { font-size: 14px; font-weight: 600; margin: 0 0 14px; color: var(--color-text); }
 .chart-box { width: 100%; height: 320px; }
+.chart-err { margin-top: 8px; font-size: 12px; color: #B91C1C; background: #FEE2E2; border: 1px solid #FECACA; border-radius: 8px; padding: 6px 10px; }
 .state-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 60px 20px; color: var(--color-text-sub); }
 .state-box p { margin: 0; font-size: 14px; }
 .spinner { width: 32px; height: 32px; border: 3px solid #E5E7EB; border-top-color: var(--color-accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
