@@ -12,7 +12,7 @@ class ApiError extends Error {
   }
 }
 
-async function request(path, { method = 'GET', body, auth = true } = {}) {
+async function request(path, { method = 'GET', body, auth = true, skipRedirect = false } = {}) {
   const authStore = useAuthStore()
   const headers = { 'Content-Type': 'application/json' }
   if (auth && authStore.token) headers.Authorization = 'Bearer ' + authStore.token
@@ -23,27 +23,36 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
 
-  // 401 / 403：清 token 并跳登录页（让路由守卫接管）
-  if (res.status === 401 || res.status === 403) {
-    authStore.logout()
-    if (location.pathname !== '/login') {
-      location.href = '/login?next=' + encodeURIComponent(location.pathname)
-    }
-  }
-
   let data = null
   try { data = await res.json() } catch (e) { /* 204 等无 body */ }
 
   if (!res.ok) {
-    const msg = (data && data.detail) || ('请求失败 (' + res.status + ')')
+    // 提取后端 detail（FastAPI 字符串 / 校验错误数组）
+    let msg = '请求失败 (' + res.status + ')'
+    if (data && data.detail) {
+      if (typeof data.detail === 'string') msg = data.detail
+      else if (Array.isArray(data.detail)) {
+        msg = data.detail.map((d) => d.msg || '').filter(Boolean).join('；')
+      }
+    }
+    // 401 / 403：跳登录页 —— 但登录接口本身（/auth/login）除外，
+    // 它 401 是「账号或密码错误」，不该清 token / 跳页，否则前端看起来像卡死
+    const isAuthPath = path.startsWith('/auth/')
+    if ((res.status === 401 || res.status === 403) && !isAuthPath && !skipRedirect) {
+      authStore.logout()
+      if (location.pathname !== '/login') {
+        location.href = '/login?next=' + encodeURIComponent(location.pathname)
+      }
+    }
     throw new ApiError(res.status, msg, data)
   }
   return data
 }
 
 // ───────── 认证 ─────────
+// 登录接口本身：401（密码错）不跳页、不清 token，把错误 message 抛给调用方展示
 export const login = (account, password) =>
-  request('/auth/login', { method: 'POST', auth: false, body: { account, password } })
+  request('/auth/login', { method: 'POST', auth: false, body: { account, password }, skipRedirect: true })
 
 export const me = () => request('/auth/me')
 
