@@ -7,6 +7,7 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [vue()],
   server: {
+    host: true,  // 绑定 0.0.0.0，IPv4/IPv6/局域网均可访问（默认只监听 ::1，127.0.0.1 会拒绝连接）
     port: 5175,
     strictPort: true,
     proxy: {
