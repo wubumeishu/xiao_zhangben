@@ -115,6 +115,8 @@ export const useLedgerStore = defineStore('ledger', {
       const def = this.ledgers.find((l) => l.is_default && l.deleted_at == null)
       this.activeLedgerId = def ? def.id : this.ledgers[0]?.id || null
 
+      // 兜底：仅剩 1 个未删除账本且非默认时，自动设为默认 + 激活
+      await this.ensureLastLedgerDefault()
       this.recomputeBalances()
       this.initialized = true
     },
@@ -136,6 +138,8 @@ export const useLedgerStore = defineStore('ledger', {
         this.activeLedgerId = def ? def.id : this.ledgers[0]?.id || null
       }
       this.recomputeBalances()
+      // 兜底：仅剩 1 个未删除账本时自动设为默认 + 激活
+      await this.ensureLastLedgerDefault()
       this.syncTick += 1
       this.initialized = true
       console.log('[sync] store 已刷新', {
@@ -144,6 +148,28 @@ export const useLedgerStore = defineStore('ledger', {
         activeLedgerId: this.activeLedgerId,
         activeTx: this.activeTransactions.length,
       })
+    },
+
+    /**
+     * 兜底：未删除账本仅剩 1 本且其 is_default !== true 时，自动设为默认并设为 active。
+     * 在 deleteLedger / reloadFromDb / init 后调用，保证「最后一个账本」始终是默认且激活。
+     * @returns 是否触发了自动设默认（true 表示落库 + 标 dirty）
+     */
+    async ensureLastLedgerDefault() {
+      const alive = this.ledgers.filter((l) => l.deleted_at == null)
+      if (alive.length !== 1) return false
+      const only = alive[0]
+      if (only.is_default === true) {
+        this.activeLedgerId = only.id
+        return false
+      }
+      only.is_default = true
+      only.base_version = only.base_version || 0
+      only.sync_status = 'dirty'
+      await db.put('ledgers', only)
+      this.activeLedgerId = only.id
+      this.syncTick += 1
+      return true
     },
 
     /**
@@ -295,6 +321,8 @@ export const useLedgerStore = defineStore('ledger', {
           this.activeLedgerId = null
         }
       }
+      // 兜底：删完仅剩 1 个未删除账本时，自动设为默认 + 激活
+      await this.ensureLastLedgerDefault()
       this.recomputeBalances()
       this.syncTick += 1
       emitDirty() // 本地变更 -> 触发同步（防抖）

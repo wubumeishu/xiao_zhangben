@@ -81,7 +81,7 @@
 </template>
 
 <script>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useLedgerStore } from '../store/ledger.js'
 import { mergeLedgerIntoTarget } from '../services/syncEngine.js'
 
@@ -93,6 +93,14 @@ export default {
 
     const ledgers = computed(() => store.ledgers.filter((l) => l.deleted_at == null))
     const activeId = computed(() => store.activeLedgerId)
+
+    // 初始化兜底：仅剩 1 个未删除账本且非默认时，自动设为默认 + 激活
+    onMounted(async () => {
+      const alive = store.ledgers.filter((l) => l.deleted_at == null)
+      if (alive.length === 1 && alive[0].is_default !== true) {
+        await store.ensureLastLedgerDefault()
+      }
+    })
 
     function nameOf(id) {
       if (!id) return ''
