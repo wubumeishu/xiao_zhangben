@@ -1,4 +1,11 @@
-"""认证接口：/api/auth/*"""
+"""认证接口：/api/auth/*
+
+Phase 4A-1：
+- 登录 / me / refresh 都校验 user.is_active，被禁用用户一律 403「账号已被禁用」。
+- 登录成功更新 user.last_login_at（毫秒时间戳）。
+- /me 返回体补 role / last_login_at / is_admin（兼容投影）。
+"""
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
@@ -16,10 +23,15 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
 
 
+def _now_ms() -> int:
+    return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+
 def user_to_out(u: User) -> UserOut:
     return UserOut(
         id=u.id, username=u.username, email=u.email, phone=u.phone,
-        is_active=u.is_active, is_admin=u.is_admin, created_at=u.created_at,
+        is_active=u.is_active, role=u.role, is_admin=u.role == "admin",
+        last_login_at=u.last_login_at, created_at=u.created_at,
     )
 
 
@@ -66,6 +78,12 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
     if not user.is_active:
         raise HTTPException(403, "账号已被禁用")
 
+    # 登录成功：更新 last_login_at（毫秒时间戳）
+    user.last_login_at = _now_ms()
+    user.updated_at = user.last_login_at
+    db.commit()
+    db.refresh(user)
+
     return TokenOut(
         access_token=create_access_token(user.id),
         refresh_token=create_refresh_token(user.id),
@@ -79,8 +97,10 @@ def refresh(body: RefreshRequest, db: Session = Depends(get_db)):
     if not payload or payload.get("type") != "refresh":
         raise HTTPException(401, "Refresh Token 无效或已过期")
     user = db.query(User).filter(User.id == payload["sub"]).first()
-    if not user or not user.is_active:
-        raise HTTPException(401, "用户不存在或已禁用")
+    if not user:
+        raise HTTPException(404, "用户不存在")
+    if not user.is_active:
+        raise HTTPException(403, "账号已被禁用")
 
     return {"access_token": create_access_token(user.id)}
 
@@ -98,4 +118,6 @@ def me(
     user = db.query(User).filter(User.id == payload["sub"]).first()
     if not user:
         raise HTTPException(404, "用户不存在")
+    if not user.is_active:
+        raise HTTPException(403, "账号已被禁用")
     return user_to_out(user)

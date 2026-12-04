@@ -31,7 +31,9 @@ class UserOut(BaseModel):
     email: Optional[str]
     phone: Optional[str]
     is_active: bool
-    is_admin: bool
+    role: str  # 'user' / 'admin'
+    is_admin: bool  # 兼容投影：role == 'admin'
+    last_login_at: Optional[int]
     created_at: int
 
 

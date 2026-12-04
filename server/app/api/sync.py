@@ -64,15 +64,20 @@ def _get_current_user(
     cred: Optional[HTTPAuthorizationCredentials],
     db: Session,
 ) -> User:
-    """校验 Bearer access token，返回当前用户。"""
+    """校验 Bearer access token，返回当前用户。
+
+    Phase 4A-1：被禁用用户（is_active=False）持旧 Token 请求同步接口 -> 403
+    「账号已被禁用」，与 /api/auth/me 行为一致。"""
     if not cred or not cred.credentials:
         raise HTTPException(401, "未提供 Bearer Token")
     payload = decode_token(cred.credentials)
     if not payload or payload.get("type") != "access":
         raise HTTPException(401, "Token 无效或已过期")
     user = db.query(User).filter(User.id == payload["sub"]).first()
-    if not user or not user.is_active:
-        raise HTTPException(401, "用户不存在或已禁用")
+    if not user:
+        raise HTTPException(404, "用户不存在")
+    if not user.is_active:
+        raise HTTPException(403, "账号已被禁用")
     return user
 
 
