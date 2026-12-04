@@ -4,6 +4,21 @@
 
 ---
 
+## 2026-12-04 · 删账本免冲突 + 数据备份重构 + 最后账本保护
+
+对应 commit：`88cbe56` / `39e6fab` / `7a8cf4a` / `1f84d4b`
+
+### 新增
+- **批量解决冲突引擎** `resolveAllConflicts`：千条差异本地循环写 IndexedDB 后只 reloadFromDb 一次 + 只批量 push 一次；`conflict-modal.vue` 冲突≥2 时顶部批量处理栏（全部用我的/云端的/两边都留，二次确认 + loading 防连点），列表默认渲染前 50 条。
+- **数据备份重构** `local-backup.vue`（无原生 input）：全量 JSON 备份（6 表 + 元信息）；当前账本 XLSX 表格；JSON 导入含增量合并（按 ID 跳过已有、补入缺失标 dirty/base_version:0）与全量覆盖恢复（清空 6 表 + 重置同步游标/冲突），导入后 reloadFromDb 重算余额并触发同步。
+- **最后账本保护** `ensureLastLedgerDefault`：仅剩 1 个未删除账本且非默认时自动设默认 + 激活；deleteLedger / reloadFromDb / init / ledger-manager 初始化兜底。
+
+### 修复
+- **删账本上千条差异**：服务端 `sync.py` 幂等免冲突（两边均软删除 / 业务字段全同 → accepted，`_business_fields_identical`）；客户端 `syncEngine.js` applyPull 过滤假冲突对齐云端；`deleteLedger` 对 base_version===0 子记录走 hardDelete、已上云才 softDelete。
+- **构建 OOM**：`vite.config.js` 改 esbuild 压缩 + 关 sourcemap（echarts/xlsx 大图时 terser worker 默认 4GB 堆溢出）。
+
+---
+
 ## 2026-12-04 · ECharts 图表 + 报表增强 + 外部账单导入
 
 对应 commit：`05b1587`（feat(client)）
