@@ -363,9 +363,11 @@ export default {
       if (!data.length) return 0
       const scope = nwScope.value
       const txs = store.activeTransactions
-      const base0 = period.value === 'month'
-        ? netFlowAfter(selMonth.value + '-01', scope, txs)
-        : netFlowAfter(selYear.value + '-01-01', scope, txs)
+      // 1 号边界：期初基准取「上一个月最后一天 / 上一年 12-31」，让本期含 1 号流水
+      const baseKey = period.value === 'month'
+        ? new Date(Date.UTC(Number(selMonth.value.slice(0, 4)), Number(selMonth.value.slice(5, 7)) - 1, 0)).toISOString().slice(0, 10)
+        : (Number(selYear.value) - 1) + '-12-31'
+      const base0 = netFlowAfter(baseKey, scope, txs)
       return Number((data[data.length - 1] - base0).toFixed(2))
     })
 
