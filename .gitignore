@@ -18,6 +18,12 @@ server/uvicorn*.err.log
 # 环境
 .env
 
+# 无头浏览器调试缓存 / 调试脚本 / 临时文件
+_chrome_prof/
+_gen_pages*.py
+admin/public/_*.html
+_*.txt
+
 # 杂项
 %SystemDrive%/
 .DS_Store
