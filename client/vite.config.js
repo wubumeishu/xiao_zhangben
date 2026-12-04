@@ -14,4 +14,12 @@ export default defineConfig({
     // 开发态（dev server）打印请求 URL；生产 build 默认关
     'globalThis.__XZB_DEBUG_REQUEST_URL__': JSON.stringify(process.env.NODE_ENV !== 'production'),
   },
+  // 引入 echarts + xlsx 后构建体积变大，调优 terser 内存峰值避免 OOM
+  build: {
+    // 关 sourcemap（减小 terser 峰值内存）
+    sourcemap: false,
+    chunkSizeWarningLimit: 1500,
+    // echarts + xlsx 大图场景：默认 esbuild 压缩（快、省内存），不强制 terser
+    minify: 'esbuild',
+  },
 })
