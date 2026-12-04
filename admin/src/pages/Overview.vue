@@ -56,8 +56,13 @@ async function load() {
     const d = await getOverview()
     data.value = d
     await nextTick()
+    // 双保险：nextTick 后 DOM 已插入，再延一帧确保布局完成、canvas 拿到真实宽高，
+    // 避免 ECharts 在 0 尺寸容器上初始化导致白屏（用户实测图表不显示的最可能原因）
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     renderTrend()
     renderPlatform()
+    // 初始化后强制 resize 一次，确保 canvas 尺寸与容器一致
+    setTimeout(() => { handleResize() }, 50)
   } catch (e) {
     error.value = e.message || ('加载失败 (HTTP ' + (e.status || '?') + ')')
   } finally {
@@ -67,6 +72,8 @@ async function load() {
 
 function renderTrend() {
   if (!trendRef.value || !data.value) return
+  // 容器 0 尺寸时 ECharts 会渲染成空白，这里强制给一个最小高度兜底
+  if (trendRef.value.clientHeight === 0) trendRef.value.style.height = '320px'
   if (!trendChart) trendChart = echarts.init(trendRef.value)
   const dates = data.value.daily_trend?.dates || []
   const users = data.value.daily_trend?.new_users || []
@@ -89,6 +96,7 @@ function renderTrend() {
 
 function renderPlatform() {
   if (!platformRef.value || !data.value) return
+  if (platformRef.value.clientHeight === 0) platformRef.value.style.height = '320px'
   if (!platformChart) platformChart = echarts.init(platformRef.value)
   const stats = data.value.platform_stats || { pc: 0, mobile: 0 }
   platformChart.setOption({
