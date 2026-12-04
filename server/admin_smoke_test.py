@@ -226,6 +226,42 @@ def main() -> int:
           "测试用户已被删除（total=0）", f"total={r.json().get('total') if r.status_code == 200 else 'n/a'}")
 
     # ─────────────────────────────────────
+    print("\n── 场景 7: 游客设备 ping + 转正 ──")
+    # 先拿一个 baseline
+    r = client.get("/api/admin/overview", headers=admin_headers(admin_token))
+    baseline_guest_total = r.json()["guest_devices_total"]
+    check(r.status_code == 200, "baseline overview 成功")
+
+    # 7.1 匿名 ping（不带 Token）
+    dev_id = "smoke_dev_" + uuid.uuid4().hex[:8]
+    r = client.post("/api/telemetry/ping", json={"device_id": dev_id, "platform": "mobile"})
+    check(r.status_code == 200, "匿名 ping -> 200", f"got {r.status_code} {r.text[:120]}")
+
+    # guest_devices_total 应 +1
+    r = client.get("/api/admin/overview", headers=admin_headers(admin_token))
+    body = r.json()
+    check(body["guest_devices_total"] == baseline_guest_total + 1,
+          f"游客 ping 后 guest_devices_total 增 1（{baseline_guest_total} -> {body['guest_devices_total']}）",
+          str(body))
+
+    # 7.2 同一 device_id 携带登录 Token 再次 ping -> 自动转正
+    r = client.post("/api/telemetry/ping",
+                    json={"device_id": dev_id, "platform": "mobile"},
+                    headers=admin_headers(normal_token))
+    check(r.status_code == 200, "带 Token ping -> 200", f"got {r.status_code} {r.text[:120]}")
+
+    # guest_devices_total 应回落到 baseline（该设备已绑定 user）
+    r = client.get("/api/admin/overview", headers=admin_headers(admin_token))
+    body = r.json()
+    check(body["guest_devices_total"] == baseline_guest_total,
+          f"转正后 guest_devices_total 回落（{body['guest_devices_total']} == {baseline_guest_total}）",
+          str(body))
+
+    # platform_stats 应反映该设备
+    check(body["platform_stats"].get("mobile", 0) >= 1,
+          f"platform_stats.mobile >= 1，实际 {body['platform_stats'].get('mobile')}")
+
+    # ─────────────────────────────────────
     print()
     print(f"=== {_passed} passed, {_failed} failed ===")
     if _failed:

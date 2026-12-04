@@ -26,6 +26,7 @@ from app.db.database import get_db, db_size_bytes, engine
 from app.models import (
     User, Ledger, LedgerMember,
     Account, Category, Transaction, Budget, AccountType,
+    ClientDevice,
 )
 from app.core.security import get_current_user, require_admin, hash_password
 from app.schemas.admin import (
@@ -124,6 +125,38 @@ def overview(admin: User = Depends(require_admin), db: Session = Depends(get_db)
         new_users_by_day.append(user_by_day[d])
         new_tx_by_day.append(tx_by_day[d])
 
+    # 游客设备统计（user_id IS NULL 且 last_seen_at 在窗口内）
+    today_dt = datetime.now(timezone.utc)
+    today_start_ms = int(datetime(today_dt.year, today_dt.month, today_dt.day, tzinfo=timezone.utc).timestamp() * 1000)
+    seven_days_ago_ms = _now_ms() - 7 * 24 * 3600 * 1000
+
+    guest_total = (
+        db.query(func.count(ClientDevice.device_id))
+        .filter(ClientDevice.user_id.is_(None))
+        .scalar() or 0
+    )
+    guest_today = (
+        db.query(func.count(ClientDevice.device_id))
+        .filter(ClientDevice.user_id.is_(None), ClientDevice.last_seen_at >= today_start_ms)
+        .scalar() or 0
+    )
+    guest_7d = (
+        db.query(func.count(ClientDevice.device_id))
+        .filter(ClientDevice.user_id.is_(None), ClientDevice.last_seen_at >= seven_days_ago_ms)
+        .scalar() or 0
+    )
+
+    # 终端分布（全部设备，不分游客/登录）
+    plat_rows = (
+        db.query(ClientDevice.platform, func.count(ClientDevice.device_id))
+        .group_by(ClientDevice.platform)
+        .all()
+    )
+    platform_stats = {"pc": 0, "mobile": 0}
+    for plat, cnt in plat_rows:
+        if plat in platform_stats:
+            platform_stats[plat] = int(cnt)
+
     return OverviewOut(
         total_users=int(total_users),
         active_users=int(active_users),
@@ -139,6 +172,10 @@ def overview(admin: User = Depends(require_admin), db: Session = Depends(get_db)
             "new_users": new_users_by_day,
             "new_transactions": new_tx_by_day,
         },
+        guest_devices_total=int(guest_total),
+        guest_devices_today=int(guest_today),
+        guest_devices_7d=int(guest_7d),
+        platform_stats=platform_stats,
     )
 
 

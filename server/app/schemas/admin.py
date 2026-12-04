@@ -38,6 +38,11 @@ class OverviewOut(BaseModel):
     db_size_bytes: int
     server_time: int
     daily_trend: dict  # {"dates": [...], "new_users": [...], "new_transactions": [...]}
+    # Phase 4A-2：游客设备统计
+    guest_devices_total: int
+    guest_devices_today: int
+    guest_devices_7d: int
+    platform_stats: dict  # {"pc": x, "mobile": y}
 
 
 class UserListItem(BaseModel):

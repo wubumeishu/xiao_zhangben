@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db.database import engine, Base, ensure_user_schema
-from app.api import auth, health, sync, admin
+from app.api import auth, health, sync, admin, telemetry
 
 # 导入所有模型确保建表
 import app.models  # noqa: F401
@@ -27,6 +27,7 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(sync.router)
 app.include_router(admin.router)
+app.include_router(telemetry.router)
 
 
 @app.on_event("startup")

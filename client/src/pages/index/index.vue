@@ -259,6 +259,7 @@ import MergeLedgerModal from '../../components/merge-ledger-modal.vue'
 import TransactionEditModal from '../../components/transaction-edit-modal.vue'
 import BillImportModal from '../../components/bill-import-modal.vue'
 import { readConflicts, runSync, resolveConflict, scheduleSync, onOnlineSync, onSyncStateChange, isSyncing as __isSyncingNow, lastSyncFailed, lastSyncFailReason, getPendingMerge } from '../../services/syncEngine.js'
+import { initTelemetry, pingOnAuthChange } from '../../services/telemetry.js'
 import { onLedgerDirty } from '../../store/ledger.js'
 
 const BREAKPOINT = 768
@@ -276,6 +277,9 @@ export default {
     store.init()
     // 认证 store：从 localStorage 恢复登录态（Local-First，失败静默）
     // initAuth 在下方同步接线块中统一调用（确保 refreshSyncState 等已声明）
+
+    // Phase 4A-2：匿名游客设备静默上报（启动时立即 ping 一次，绝不阻塞渲染）
+    try { initTelemetry() } catch (e) { /* 静默 */ }
 
     const isDesktop = ref(typeof window !== 'undefined' ? window.innerWidth >= BREAKPOINT : true)
     const active = ref('overview')
@@ -457,8 +461,12 @@ export default {
       if (val) {
         const uid = currentUserId()
         if (uid) scheduleSync(auth, store, uid, true)
+        // Phase 4A-2：登录成功 -> 立即补报一次设备 ping，把 user_id 绑定到游客设备
+        try { pingOnAuthChange() } catch (e) { /* 静默 */ }
       } else {
         syncState.value = { syncing: false, conflicts: 0, lastSynced: false }
+        // Phase 4A-2：退出登录 -> 立即补报一次（解除绑定，回到游客态）
+        try { pingOnAuthChange() } catch (e) { /* 静默 */ }
       }
     })
     // 网络恢复 -> 立即同步
