@@ -67,22 +67,42 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     )
 
 
+import logging
+logger = logging.getLogger(__name__)
+
+
 @router.post("/login", response_model=TokenOut)
 def login(body: LoginRequest, db: Session = Depends(get_db)):
     # account 支持用户名或邮箱
     user = db.query(User).filter(
         or_(User.username == body.account, User.email == body.account)
     ).first()
-    if not user or not verify_password(body.password, user.password_hash):
+
+    if user is None:
+        # 诊断日志：用户不存在（区分于密码错 / 已禁用，方便定位）
+        logger.warning("[login] 用户不存在: account=%r（既不是 username 也不是 email）", body.account)
         raise HTTPException(401, "账号或密码错误")
+
+    if not verify_password(body.password, user.password_hash):
+        # 诊断日志：密码不匹配（哈希或密码本身有问题）
+        logger.warning(
+            "[login] 密码不匹配: account=%r user_id=%s hash_prefix=%s... hash_len=%d",
+            body.account, user.id, (user.password_hash or "")[:10], len(user.password_hash or ""),
+        )
+        raise HTTPException(401, "账号或密码错误")
+
     if not user.is_active:
+        # 诊断日志：账号被禁用
+        logger.warning("[login] 账号已被禁用: account=%r user_id=%s", body.account, user.id)
         raise HTTPException(403, "账号已被禁用")
 
     # 登录成功：更新 last_login_at（毫秒时间戳）
+    # 注意：只改 last_login_at / updated_at，绝不碰 password_hash / role / is_active
     user.last_login_at = _now_ms()
     user.updated_at = user.last_login_at
     db.commit()
     db.refresh(user)
+    logger.info("[login] 成功: account=%r user_id=%s role=%s", body.account, user.id, user.role)
 
     return TokenOut(
         access_token=create_access_token(user.id),

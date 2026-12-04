@@ -39,7 +39,7 @@
       </header>
 
       <main class="content">
-        <slot />
+        <router-view />
       </main>
     </div>
   </div>
