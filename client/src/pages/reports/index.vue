@@ -40,6 +40,32 @@
       <EChartBox v-if="trendOption" :option="trendOption" height="260px" />
       <view v-else class="empty"><text>暂无数据</text></view>
     </view>
+    <!-- 净资产变化：浅蓝渐变面积折线 + 智能倒推估算 -->
+    <view class="chart-card">
+      <view class="nw-head">
+        <text class="chart-title">净资产变化</text>
+        <!-- 口径开关：含全部流水（推荐）/ 仅计影响余额流水 -->
+        <view class="nw-toggle">
+          <view class="nw-opt" :class="{ 'is-on': nwScope === 'all' }" @click="nwScope = 'all'"><text>全部流水</text></view>
+          <view class="nw-opt" :class="{ 'is-on': nwScope === 'affects' }" @click="nwScope = 'affects'"><text>仅影响余额</text></view>
+        </view>
+      </view>
+      <!-- 顶部三指标 -->
+      <view class="nw-stats">
+        <view class="nw-stat">
+          <text class="nw-stat-label">当前净资产</text>
+          <text class="nw-stat-value">¥{{ fmt(nwNow) }}</text>
+        </view>
+        <view class="nw-stat">
+          <text class="nw-stat-label">本期变化</text>
+          <text class="nw-stat-value" :class="nwChange >= 0 ? 'up' : 'down'">{{ nwChange >= 0 ? '+' : '' }}{{ fmt(nwChange) }}</text>
+        </view>
+      </view>
+      <EChartBox v-if="netWorthOption" :option="netWorthOption" height="220px" />
+      <view v-else class="empty"><text>暂无净资产数据</text></view>
+      <text class="nw-hint">基于当前账户余额与历史流水智能倒推估算</text>
+    </view>
+
     <!-- 分类分析：全部（收支同看）/ 支出 / 收入 -->
     <view class="seg-row">
       <view class="seg-group">
@@ -241,12 +267,115 @@ export default {
     function toggleRank(id) { expandedRank.value = expandedRank.value === id ? null : id }
     function fmt(v) { const n = Number(v); return isNaN(n) ? '0.00' : n.toFixed(2) }
 
+    // ---- 净资产变化：智能倒推（今日基准 = 当前激活账本总余额，向过去逐点扣减/累加）----
+    const nwScope = ref('all') // 'all' = 含全部流水（推荐）；'affects' = 仅计影响余额流水
+    // 今日净资产 = 当前激活账本所有未删除账户的当前总余额
+    const nwNow = computed(() => {
+      const ab = store.activeBalances || {}
+      return Object.values(ab).reduce((s, v) => s + (Number(v) || 0), 0)
+    })
+    // 某时间点（'YYYY-MM-DD' 或当月末）之后的流水净变动（income 减、expense 加；transfer 净 0 不计）
+    function netFlowAfter(dateKey, scope, txs) {
+      let inc = 0, exp = 0
+      for (const t of txs) {
+        if (t.deleted_at != null) continue
+        // 只统计「严格晚于该时间点」的流水
+        const tk = monthKey(t.occurred_at) + '-' + String((parseOccurredAt(t.occurred_at) || new Date()).getDate()).padStart(2, '0')
+        if (tk <= dateKey) continue
+        const affects = t.affects_account !== false
+        if (scope === 'affects' && !affects) continue
+        if (t.type === 'income') inc += t.amount
+        else if (t.type === 'expense') exp += t.amount
+      }
+      // 该点净资产 = 当前 - 之后 income + 之后 expense
+      return nwNow.value - inc + exp
+    }
+    const netWorthOption = computed(() => {
+      const txs = store.activeTransactions
+      if (!txs || !txs.length) return null
+      const scope = nwScope.value
+      const cats = [] // { key, label, value }
+      if (period.value === 'month') {
+        // 按月：当前选中月，1~N 日（每日一个点）
+        const days = new Date(Number(selMonth.value.slice(0, 4)), Number(selMonth.value.slice(5, 7)), 0).getDate()
+        for (let d = 1; d <= days; d++) {
+          const key = selMonth.value + '-' + String(d).padStart(2, '0')
+          cats.push({ key, label: String(d), value: netFlowAfter(key, scope, txs) })
+        }
+      } else {
+        // 按年：选中年 1~12 月，每月取月末
+        for (let m = 1; m <= 12; m++) {
+          const lastDay = new Date(Number(selYear.value), m, 0).getDate()
+          const key = selYear.value + '-' + String(m).padStart(2, '0') + '-' + String(lastDay).padStart(2, '0')
+          cats.push({ key, label: m + '月', value: netFlowAfter(key, scope, txs) })
+        }
+      }
+      const data = cats.map((c) => c.value)
+      const labels = cats.map((c) => c.label)
+      return {
+        tooltip: {
+          trigger: 'axis',
+          formatter: (items) => {
+            if (!items || !items.length) return ''
+            const i = items[0].dataIndex
+            return labels[i] + '：¥' + (Number(data[i]) || 0).toFixed(2)
+          },
+        },
+        grid: { left: 56, right: 16, top: 20, bottom: 28 },
+        xAxis: {
+          type: 'category', boundaryGap: false, data: labels,
+          axisLabel: { fontSize: 10, color: '#9CA3AF', interval: Math.max(0, Math.floor(labels.length / 8) - 1) },
+          axisLine: { lineStyle: { color: '#EAEDF2' } },
+        },
+        yAxis: {
+          type: 'value',
+          axisLabel: { fontSize: 10, color: '#9CA3AF', formatter: (v) => '¥' + v },
+          splitLine: { lineStyle: { color: '#F0F2F5' } },
+        },
+        series: [
+          {
+            name: '净资产',
+            type: 'line',
+            data,
+            smooth: true,
+            symbol: 'circle', symbolSize: 5,
+            lineStyle: { width: 2.5, color: '#3B82F6' },
+            itemStyle: { color: '#3B82F6' },
+            // 浅蓝渐变（ECharts 原生支持线性渐变对象，无需 import graphic）
+            areaStyle: {
+              color: {
+                type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+                colorStops: [
+                  { offset: 0, color: 'rgba(59,130,246,0.28)' },
+                  { offset: 1, color: 'rgba(59,130,246,0.02)' },
+                ],
+              },
+            },
+          },
+        ],
+      }
+    })
+    // 本期净资产变化额 = 期末点 - 期初点（期初 = 所选周期「开始之前」的倒推基准）
+    const nwChange = computed(() => {
+      const opt = netWorthOption.value
+      if (!opt) return 0
+      const data = opt.series[0].data
+      if (!data.length) return 0
+      const scope = nwScope.value
+      const txs = store.activeTransactions
+      const base0 = period.value === 'month'
+        ? netFlowAfter(selMonth.value + '-01', scope, txs)
+        : netFlowAfter(selYear.value + '-01-01', scope, txs)
+      return Number((data[data.length - 1] - base0).toFixed(2))
+    })
+
     return {
       period, catMode, expandedRank, showMonthPicker, showYearPicker, selMonth, selYear,
       monthLabel, yearLabel, activeMonths, activeYears,
       shiftMonth, shiftYear, openMonthPicker, openYearPicker, pickMonth, pickYear,
       expenseTotal, incomeTotal, trendOption,
       expenseRank, incomeRank, expenseDonutOption, incomeDonutOption,
+      nwScope, nwNow, nwChange, netWorthOption,
       toggleRank, fmt,
     }
   },
@@ -285,6 +414,19 @@ export default {
 
 .chart-card { background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 12px; padding: 14px; margin: 0 16px 12px; }
 .chart-title { font-size: 13px; font-weight: 700; color: #111827; margin-bottom: 10px; display: block; }
+/* 净资产变化卡片 */
+.nw-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.nw-head .chart-title { margin-bottom: 0; }
+.nw-toggle { display: flex; gap: 4px; background: #F7F8FA; border-radius: 8px; padding: 3px; }
+.nw-opt { padding: 4px 10px; font-size: 11px; color: #6B7280; border-radius: 6px; cursor: pointer; }
+.nw-opt.is-on { background: #FFFFFF; color: #2563EB; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+.nw-stats { display: flex; gap: 14px; margin-bottom: 8px; }
+.nw-stat { display: flex; flex-direction: column; gap: 2px; }
+.nw-stat-label { font-size: 11px; color: #9CA3AF; }
+.nw-stat-value { font-size: 18px; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
+.nw-stat-value.up { color: #10B981; }
+.nw-stat-value.down { color: #EF4444; }
+.nw-hint { display: block; font-size: 10px; color: #9CA3AF; margin-top: 8px; }
 .empty { text-align: center; padding: 24px; color: #9CA3AF; font-size: 13px; }
 
 .cat-grid { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 12px; }
