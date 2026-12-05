@@ -265,6 +265,7 @@ import { readConflicts, runSync, resolveConflict, scheduleSync, onOnlineSync, on
 import { initTelemetry, pingOnAuthChange } from '../../services/telemetry.js'
 import { onLedgerDirty } from '../../store/ledger.js'
 import { getWindowWidth, getNavBarMetrics } from '../../utils/compat.js'
+import { onShow } from '@dcloudio/uni-app'
 
 const BREAKPOINT = 768
 
@@ -514,6 +515,15 @@ export default {
       if (auth.isLoggedIn) scheduleSync(auth, store, currentUserId(), true)
     }).catch(() => {})
 
+    // 页面 onShow：从记账页/备份页/分包页返回时刷新列表与统计数据
+    onShow(() => {
+      // 重新从 db 加载（记账页 save 后 store 已写 db，reloadFromDb 刷新集合 + 重算余额）
+      store.reloadFromDb().then(() => {
+        refreshSyncState()
+        if (auth.isLoggedIn) scheduleSync(auth, store, currentUserId(), true)
+      }).catch(() => {})
+    })
+
     return {
       isDesktop, navMetrics, active, drawerOpen, auth, store,
       currentUserId,
@@ -527,6 +537,8 @@ export default {
       activeLedgerName, activeLedgerId, activePageTitle,
       ledgers,
       switchPage, onLedgerSwitched, onAddSaved, confirmLogout, onOpenBillImport,
+      openBackupTool, openAddPage,
+      hasOpenModal, closeTopModal,
       refreshSyncState,
       reportsSubTab, isTabPage, goBack,
     }
