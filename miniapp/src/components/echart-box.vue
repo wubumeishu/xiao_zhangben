@@ -243,6 +243,7 @@ export default {
   width: 100%;
   min-height: 120px;
   position: relative;
+  overflow: hidden;
 }
 .ec-chart-canvas {
   width: 100%;

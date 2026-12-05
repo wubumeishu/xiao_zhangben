@@ -62,7 +62,7 @@
         <text class="tr-label">从</text>
         <picker :range="accountNames" @change="onTransferFromPick">
           <view class="tr-picker">
-            <text :class="{ 'is-placeholder': !form.accountId }">{{ nameOf(form.accountId) || '选择转出账户' }}</text>
+            <text class="tr-picker-text" :class="{ 'is-placeholder': !form.accountId }">{{ nameOf(form.accountId) || '选择转出账户' }}</text>
             <text class="tr-picker-arrow">▾</text>
           </view>
         </picker>
@@ -71,7 +71,7 @@
         <text class="tr-label">到</text>
         <picker :range="accountNames" @change="onTransferToPick">
           <view class="tr-picker">
-            <text :class="{ 'is-placeholder': !form.targetAccountId }">{{ nameOf(form.targetAccountId) || '选择转入账户' }}</text>
+            <text class="tr-picker-text" :class="{ 'is-placeholder': !form.targetAccountId }">{{ nameOf(form.targetAccountId) || '选择转入账户' }}</text>
             <text class="tr-picker-arrow">▾</text>
           </view>
         </picker>
@@ -449,7 +449,7 @@ export default {
   border-radius: 8px;
   cursor: pointer;
 }
-.tr-picker text { font-size: 13px; color: #111827; }
+.tr-picker-text { font-size: 13px; color: #111827; }
 .tr-picker .is-placeholder { color: #9CA3AF; }
 .tr-picker-arrow { font-size: 10px; color: #9CA3AF; }
 

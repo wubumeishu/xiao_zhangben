@@ -56,20 +56,22 @@
 
     <!-- ===== 内容区 ===== -->
     <view class="content">
-      <!-- 手机：非 Tab 页（流水/预算独立页）显示返回栏 -->
+      <!-- 自定义顶部导航栏（fixed，对齐微信胶囊 + 状态栏避让，修复真机遮挡） -->
+      <view v-if="!isDesktop" class="mp-nav" :style="{ paddingTop: navMetrics.statusBarHeight + 'px' }">
+        <view class="mp-nav-row" :style="{ height: navMetrics.navBarHeight + 'px', paddingRight: navMetrics.capsuleRight + 'px' }">
+          <text class="mp-nav-title">{{ activePageTitle }}</text>
+          <view class="mobile-quick" @click="showLedgerSheet = true">
+            <text class="mobile-quick-label">{{ activeLedgerName }}</text>
+            <text class="mobile-quick-arrow">▾</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 手机：非 Tab 页（流水/预算独立页）返回栏（在自定义导航栏下方） -->
       <view v-if="!isDesktop && !isTabPage(active)" class="mobile-backbar">
         <view class="backbar-btn" @click="goBack"><text>← 返回</text></view>
         <text class="backbar-title">{{ activePageTitle }}</text>
         <view class="backbar-spacer"></view>
-      </view>
-
-      <!-- 手机顶栏（Tab 页时显示） -->
-      <view v-if="!isDesktop && isTabPage(active)" class="mobile-topbar">
-        <text class="mobile-title">{{ activePageTitle }}</text>
-        <view class="mobile-quick" @click="showLedgerSheet = true">
-          <text class="mobile-quick-label">{{ activeLedgerName }}</text>
-          <text class="mobile-quick-arrow">▾</text>
-        </view>
       </view>
 
       <!-- PC：右上「+ 记一笔」按钮 -->
@@ -260,7 +262,7 @@ import BillImportModal from '../../components/bill-import-modal.vue'
 import { readConflicts, runSync, resolveConflict, scheduleSync, onOnlineSync, onSyncStateChange, isSyncing as __isSyncingNow, lastSyncFailed, lastSyncFailReason, getPendingMerge } from '../../services/syncEngine.js'
 import { initTelemetry, pingOnAuthChange } from '../../services/telemetry.js'
 import { onLedgerDirty } from '../../store/ledger.js'
-import { getWindowWidth } from '../../utils/compat.js'
+import { getWindowWidth, getNavBarMetrics } from '../../utils/compat.js'
 
 const BREAKPOINT = 768
 
@@ -284,6 +286,8 @@ export default {
     // 统一走 compat.getWindowWidth：H5=window.innerWidth，小程序=uni.getWindowInfo/getSystemInfoSync
     // 小程序端视口宽度一般 < 768 -> mobile 布局（底部 TabBar），符合 SPEC 5.4
     const isDesktop = ref(getWindowWidth() >= BREAKPOINT)
+    // 自定义导航栏尺寸（对齐微信胶囊，修复真机顶部遮挡）
+    const navMetrics = getNavBarMetrics()
     const active = ref('overview')
     const reportsSubTab = ref('report') // 'report' | 'budget'
     const drawerOpen = ref(false)
@@ -347,9 +351,14 @@ export default {
     ]
 
     const pageHostStyle = computed(() => {
-      if (isDesktop.value) return { paddingBottom: '0' }
-      if (active.value === 'add') return { paddingBottom: '0' }
-      return { paddingBottom: '80px' }
+      if (isDesktop.value) return { paddingTop: '0', paddingBottom: '0' }
+      // 小程序：避让自定义导航栏（上）+ 固定 TabBar（下，含安全区）
+      const style = {
+        paddingTop: navMetrics.navTotalHeight + 'px',
+        paddingBottom: 'calc(68px + env(safe-area-inset-bottom))',
+      }
+      if (active.value === 'add') style.paddingBottom = '0'
+      return style
     })
 
     const activeLedgerName = computed(() => {
@@ -484,7 +493,7 @@ export default {
     }).catch(() => {})
 
     return {
-      isDesktop, active, drawerOpen, auth, store,
+      isDesktop, navMetrics, active, drawerOpen, auth, store,
       currentUserId,
       showLedgerSheet, showCategoryManager, showTypeMgr, showAuthModal, showAccountInfo, showConflictModal,
       syncState, manualSync, openConflictModal, onConflictResolved,
@@ -504,7 +513,7 @@ export default {
 </script>
 
 <style scoped>
-.shell { display: flex; height: 100vh; overflow: hidden; background: #F7F8FA; }
+.shell { display: flex; min-height: 100vh; background: #F7F8FA; }
 
 /* ===== PC 左侧导航（220px） ===== */
 .sidebar {
@@ -598,8 +607,8 @@ export default {
 }
 
 /* ===== 内容区 ===== */
-.content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
-.page-host { flex: 1; min-height: 0; height: 100%; }
+.content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.page-host { flex: 1; min-height: 0; }
 
 /* PC：右上「+ 记一笔」浮动按钮 */
 .fab-desktop {
@@ -646,6 +655,26 @@ export default {
 .drawer-close:active { background: #EAEDF2; }
 .drawer-body { flex: 1; overflow-y: auto; }
 
+/* ===== 自定义顶部导航栏（小程序端，fixed + 胶囊对齐） ===== */
+.mp-nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 100;
+  background: #FFFFFF;
+  border-bottom: 1px solid #EAEDF2;
+}
+.mp-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 16px;
+}
+.mp-nav-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #111827;
+}
+
 /* ===== 手机顶栏 ===== */
 .mobile-backbar {
   display: flex; align-items: center; justify-content: space-between;
@@ -686,7 +715,7 @@ export default {
 /* ===== 手机底部 TabBar ===== */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0;
-  height: 60px;
+  height: calc(68px + env(safe-area-inset-bottom, 0px));
   background: #FFFFFF;
   border-top: 1px solid #EAEDF2;
   display: flex; align-items: stretch;

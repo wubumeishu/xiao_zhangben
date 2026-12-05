@@ -15,14 +15,16 @@
         {
           "path": "local-backup",
           "style": {
-            "navigationBarTitleText": "数据备份",
+            "navigationStyle": "default",
+            "navigationBarTitleText": "本地备份与恢复",
             "navigationBarBackgroundColor": "#FFFFFF"
           }
         },
         {
           "path": "xlsx-import",
           "style": {
-            "navigationBarTitleText": "XLSX 账单导入",
+            "navigationStyle": "default",
+            "navigationBarTitleText": "账单导入",
             "navigationBarBackgroundColor": "#FFFFFF"
           }
         }
