@@ -29,12 +29,6 @@
       ]
     }
   ],
-  "preloadRule": {
-    "pages/mine/index": {
-      "network": "all",
-      "packages": ["pages-tools"]
-    }
-  },
   "globalStyle": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "小账本",
