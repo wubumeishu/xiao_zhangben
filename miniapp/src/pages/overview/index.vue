@@ -220,7 +220,7 @@ export default {
           {
             type: 'pie',
             radius: ['46%', '72%'],
-            center: ['50%', '42%'],
+            center: ['50%', '48%'],
             avoidLabelOverlap: false,
             label: { show: false },
             labelLine: { show: false },

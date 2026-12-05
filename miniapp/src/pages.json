@@ -6,6 +6,13 @@
         "navigationBarTitleText": "小账本",
         "navigationStyle": "custom"
       }
+    },
+    {
+      "path": "pages/add/index",
+      "style": {
+        "navigationBarTitleText": "记一笔",
+        "navigationStyle": "custom"
+      }
     }
   ],
   "subPackages": [

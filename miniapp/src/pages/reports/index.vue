@@ -208,7 +208,7 @@ export default {
           },
         },
         legend: { data: ['支出', '收入', '结余'], top: 0, textStyle: { fontSize: 11, color: '#6B7280' } },
-        grid: { left: 42, right: 14, top: 30, bottom: 26 },
+        grid: { containLabel: true, left: 42, right: 14, top: 30, bottom: 26 },
         xAxis: { type: 'category', data: labels, axisLabel: { fontSize: 10, color: '#9CA3AF', interval: Math.max(0, Math.floor(labels.length / 8) - 1) }, axisLine: { lineStyle: { color: '#EAEDF2' } } },
         yAxis: { type: 'value', splitLine: { lineStyle: { color: '#F0F2F5' } }, axisLabel: { fontSize: 10, color: '#9CA3AF' } },
         series: [
@@ -321,7 +321,7 @@ export default {
             return labels[i] + '：¥' + (Number(data[i]) || 0).toFixed(2)
           },
         },
-        grid: { left: 56, right: 16, top: 20, bottom: 28 },
+        grid: { containLabel: true, left: 56, right: 16, top: 20, bottom: 28 },
         xAxis: {
           type: 'category', boundaryGap: false, data: labels,
           axisLabel: { fontSize: 10, color: '#9CA3AF', interval: Math.max(0, Math.floor(labels.length / 8) - 1) },

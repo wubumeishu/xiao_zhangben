@@ -5,7 +5,16 @@
   手机端：顶部切换 + 4 列分类网格 + 底部工具条 + 数字键盘
 -->
 <template>
-  <view class="add-page" :class="{ 'in-drawer': inDrawer, 'fullscreen': fullscreen }">
+  <view class="add-page" :class="{ 'in-drawer': inDrawer, 'fullscreen': fullscreen, 'is-route': !inDrawer }">
+    <!-- 独立路由页：固定顶栏（状态栏 + 胶囊避让 + 返回 + 标题） -->
+    <view v-if="!inDrawer" class="add-nav" :style="{ paddingTop: navMetrics.statusBarHeight + 'px' }">
+      <view class="add-nav-row" :style="{ height: navMetrics.navBarHeight + 'px', paddingRight: navMetrics.capsuleRight + 'px' }">
+        <view class="add-nav-back" @click="goBack"><text>←</text></view>
+        <text class="add-nav-title">记一笔</text>
+        <view class="add-nav-spacer"></view>
+      </view>
+    </view>
+
     <!-- 类型切换 -->
     <view class="type-seg">
       <view
@@ -26,7 +35,8 @@
       <text class="amount-value">{{ displayAmount }}</text>
     </view>
 
-    <!-- 同步开关 -->
+    <!-- 同步开关 + 分类 + 元数据：中间可滚动区 -->
+    <scroll-view class="add-scroll" scroll-y>
     <view class="sync-row">
       <view class="sync-row-left">
         <text class="sync-label">同步到账户余额</text>
@@ -101,7 +111,9 @@
       </view>
     </view>
 
-    <!-- 数字键盘（纯数字输入，无常识外的运算符） -->
+    </scroll-view>
+
+    <!-- 数字键盘（底部固定） -->
     <view class="calc-keyboard">
       <view class="calc-keys">
         <view class="calc-key" @click="onKey('7')"><text>7</text></view>
@@ -198,6 +210,11 @@ export default {
   },
   emits: ['saved'],
   setup(props, { emit }) {
+    const navMetrics = getNavBarMetrics()
+    function goBack() {
+      if (props.inDrawer) { emit('saved'); return }
+      uni.navigateBack()
+    }
     const store = useLedgerStore()
 
     const typeOptions = [
@@ -250,7 +267,8 @@ export default {
     }
 
     function catIconStyle(c) {
-      return { background: c.color + '18', color: c.color }
+      return {
+      navMetrics, goBack, background: c.color + '18', color: c.color }
     }
 
     function onTypeChange(key) {
@@ -328,6 +346,10 @@ export default {
     async function save() {
       if (!canSave.value) return
       const val = parseFloat(displayAmount.value)
+      // 独立路由页：确保 store/db 已初始化（主壳 init 不覆盖路由页）
+      if (!props.inDrawer && !store.initialized) {
+        try { await store.init() } catch (e) {}
+      }
       await store.createTransaction({
         type: form.value.type,
         amount: val,
@@ -335,7 +357,6 @@ export default {
         account_id: form.value.accountId,
         target_account_id: form.value.type === 'transfer' ? form.value.targetAccountId : null,
         note: form.value.note,
-        // 日期 + 时间（精确到分）合成存储串；时间为空则退化为纯日期
         occurred_at: composeOccurredAt(form.value.date, form.value.time),
         affects_account: form.value.affectsAccount,
       })
@@ -343,10 +364,17 @@ export default {
       form.value.categoryId = ''
       form.value.note = ''
       emit('saved')
-      uni.showToast({ title: '已保存', icon: 'success' })
+      // 独立路由页：保存成功返回上一页（主壳 watch store 自动刷新数据）
+      if (!props.inDrawer) {
+        uni.showToast({ title: '已保存', icon: 'success', duration: 800 })
+        setTimeout(() => { uni.navigateBack() }, 600)
+      } else {
+        uni.showToast({ title: '已保存', icon: 'success' })
+      }
     }
 
     return {
+      navMetrics, goBack,
       typeOptions, amountRaw, form, displayAmount,
       filteredCategories, accounts, accountNames,
       onTypeChange, onSyncToggle, onTransferFromPick, onTransferToPick,

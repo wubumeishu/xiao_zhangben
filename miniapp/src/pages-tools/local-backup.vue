@@ -40,7 +40,7 @@
 </template>
 
 <script>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useLedgerStore } from '../store/ledger.js'
 import { useAuthStore } from '../store/auth.js'
 import { db } from '../db/index.js'
@@ -60,6 +60,11 @@ export default {
     const auth = useAuthStore()
     const pending = ref(null)
     const importMode = ref('incremental')
+
+    // 分包页独立挂载：确保 store + db 初始化（主壳的 store.init 不自动覆盖分包页）
+    onMounted(() => {
+      store.init().catch(() => {})
+    })
 
     function pad(n) { return String(n).padStart(2, '0') }
     function tsNow() {
@@ -92,17 +97,50 @@ export default {
             filePath,
             fileName: '小账本备份_' + tsNow() + '.json',
             success: () => uni.showToast({ title: '已唤起转发，发到「文件传输助手」留存', icon: 'none' }),
-            fail: () => {
-              try {
-                uni.setClipboardData({ data: jsonText })
-                uni.showToast({ title: '备份已复制到剪贴板', icon: 'none' })
-              } catch (e2) {
-                uni.showToast({ title: '转发失败，备份已存本地', icon: 'none' })
+            fail: (err) => {
+              // 区分用户取消（err.errMsg 含 'cancel'）与 API 报错
+              const isCancel = err && err.errMsg && /cancel/i.test(err.errMsg)
+              if (isCancel) {
+                uni.showToast({ title: '已取消转发，备份已存本地', icon: 'none' })
+              } else {
+                try {
+                  uni.setClipboardData({
+                    data: jsonText,
+                    success: () => {
+                      uni.showModal({
+                        title: '备份已复制到剪贴板',
+                        content: '文件路径：' + filePath + '。可粘贴到文件传输助手或备忘录留存。',
+                        showCancel: false,
+                        confirmText: '知道了',
+                      })
+                    },
+                    fail: () => {
+                      uni.showModal({
+                        title: '备份已保存',
+                        content: '转发不可用，备份文件已存本地：' + filePath,
+                        showCancel: false,
+                        confirmText: '知道了',
+                      })
+                    },
+                  })
+                } catch (e2) {
+                  uni.showModal({
+                    title: '导出完成',
+                    content: '备份文件已存本地：' + filePath,
+                    showCancel: false,
+                    confirmText: '知道了',
+                  })
+                }
               }
             },
           })
         } else {
-          uni.showToast({ title: '备份已存本地（转发需更高基础库）', icon: 'none' })
+          uni.showModal({
+            title: '备份已保存',
+            content: '当前基础库不支持转发，备份文件已存本地：' + filePath,
+            showCancel: false,
+            confirmText: '知道了',
+          })
         }
       } catch (e) {
         uni.showToast({ title: '导出失败：' + (e && e.message || e), icon: 'none' })
@@ -143,10 +181,18 @@ export default {
             filePath,
             fileName: ledgerName + '_流水_' + tsNow() + '.csv',
             success: () => uni.showToast({ title: '已唤起转发（' + rows.length + ' 行）', icon: 'none' }),
-            fail: () => uni.showToast({ title: 'CSV 已存本地', icon: 'none' }),
+            fail: (err) => {
+              const isCancel = err && err.errMsg && /cancel/i.test(err.errMsg)
+              uni.showToast({ title: isCancel ? '已取消转发，CSV 已存本地' : 'CSV 已存本地', icon: 'none' })
+            },
           })
         } else {
-          uni.showToast({ title: 'CSV 已存本地', icon: 'none' })
+          uni.showModal({
+            title: 'CSV 已保存',
+            content: '当前基础库不支持转发，文件已存本地：' + filePath,
+            showCancel: false,
+            confirmText: '知道了',
+          })
         }
       } catch (e) {
         uni.showToast({ title: '导出失败：' + (e && e.message || e), icon: 'none' })
@@ -180,7 +226,12 @@ export default {
             uni.showToast({ title: 'JSON 解析失败', icon: 'none' })
           }
         },
-        fail: () => { /* 用户取消 */ },
+        fail: (err) => {
+          const isCancel = err && err.errMsg && /cancel/i.test(err.errMsg)
+          if (!isCancel) {
+            uni.showToast({ title: '文件读取失败：' + (err && err.errMsg || '未知错误'), icon: 'none' })
+          }
+        },
       })
     }
 

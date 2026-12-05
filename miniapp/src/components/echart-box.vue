@@ -1,7 +1,7 @@
-<!-- 通用响应式 ECharts 容器（小程序 Canvas 2D 版，Phase 5B）。
-     按需引入 echarts/core（仅 Bar/Line/Pie + Grid/Tooltip/Legend/Title + CanvasRenderer），
-     WxCanvas 完整实现 zrender 所需接口（nodeName/getContext/width/height/style/addEventListener/getBoundingClientRect），
-     setPlatformAPI createCanvas 优先离屏 2d canvas，loadImage 走 canvasNode.createImage()。 -->
+<!-- 通用响应式 ECharts 容器（小程序 Canvas 2D 版，Phase 5B/5C）。
+     按需引入 echarts/core；WxCanvas 完整实现 zrender 接口；
+     tooltip 强制 richText 渲染模式（小程序无 DOM，html 模式无法显示）；
+     触摸坐标走 canvas 原生 touch.x/touch.y 换算画布内 CSS 像素，派发 zrender mouse 事件链。 -->
 <template>
   <view :class="cls" :style="boxStyle" @touchstart="onTouchStart" @touchmove="onTouchMove" @touchend="onTouchEnd">
     <canvas type="2d" :id="canvasId" :class="canvasCls"></canvas>
@@ -28,35 +28,20 @@ echarts.use([
 
 let _canvasSeq = 0
 
-/**
- * WxCanvas 适配类：把小程序 canvas type="2d" 节点包成 echarts zrender 可用的 "HTML canvas" 对象。
- * 必须完整实现 zrender 识别与初始化所需的全部接口：
- * - nodeName = 'CANVAS'（zrender 识别为单 Canvas 模式，直接使用该对象而非当 div 容器）
- * - getContext(type) → 2d 上下文
- * - width / height getter+setter（代理到真实 canvasNode）
- * - style = {}、addEventListener / removeEventListener / attachEvent / detachEvent 空实现
- * - getBoundingClientRect() → { left:0, top:0, width, height }
- */
 function createWxCanvasAdapter(canvasNode, ctx, cssWidth, cssHeight) {
   const adapter = {
     nodeName: 'CANVAS',
     canvas: canvasNode,
     ctx,
     style: {},
-    width: Math.round(cssWidth * (canvasNode.width / cssWidth || 1)),
-    height: Math.round(cssHeight * (canvasNode.height / cssHeight || 1)),
-
     getBoundingClientRect() {
       return { left: 0, top: 0, right: cssWidth, bottom: cssHeight, width: cssWidth, height: cssHeight, x: 0, y: 0 }
     },
-
     addEventListener() {},
     removeEventListener() {},
     attachEvent() {},
     detachEvent() {},
   }
-
-  // width / height getter+setter 代理到真实 canvasNode（zrender 会读写）
   Object.defineProperty(adapter, 'width', {
     get() { return canvasNode.width },
     set(v) { canvasNode.width = v },
@@ -65,12 +50,9 @@ function createWxCanvasAdapter(canvasNode, ctx, cssWidth, cssHeight) {
     get() { return canvasNode.height },
     set(v) { canvasNode.height = v },
   })
-
-  // zrender 调 canvas.getContext('2d') 获取 2d 上下文
   adapter.getContext = function (type) {
     return type === '2d' ? ctx : null
   }
-
   return adapter
 }
 
@@ -91,10 +73,9 @@ export default {
     let dpr = 1
 
     const cls = computed(() => ('echart-box' + (props.className ? ' ' + props.className : '')))
-    const canvasCls = 'echart-canvas'
+    const canvasCls = 'ec-chart-canvas'
     const boxStyle = computed(() => ({ height: props.height || '240px', width: '100%' }))
 
-    /** 获取像素比：优先 wx.getWindowInfo().pixelRatio，极低基础库才降级 getSystemInfoSync */
     function getPixelRatio() {
       try {
         if (typeof wx !== 'undefined' && wx.getWindowInfo) {
@@ -106,8 +87,10 @@ export default {
           if (info && info.pixelRatio) return info.pixelRatio
         }
       } catch (e) {}
-      // 极低基础库兜底（已废弃，仅做最后防线）
       try {
+        if (typeof uni !== 'undefined' && uni.getSystemInfoSysInfoSync) {
+          return (uni.getSystemInfoSysInfoSync().pixelRatio) || 1
+        }
         if (typeof uni !== 'undefined' && uni.getSystemInfoSync) {
           return (uni.getSystemInfoSync().pixelRatio) || 1
         }
@@ -115,7 +98,6 @@ export default {
       return 1
     }
 
-    /** 获取容器 CSS 宽高（px） */
     function measure() {
       return new Promise((resolve) => {
         uni.createSelectorQuery()
@@ -132,6 +114,26 @@ export default {
       })
     }
 
+    /** 合并 tooltip 兜底配置：强制 richText 渲染模式（小程序无 DOM，html 模式无法显示） */
+    function normalizeOption(opt) {
+      if (!opt) return opt
+      const out = Object.assign({}, opt)
+      // 饼图/环形图无 grid，不注入 grid；折线/柱状图注入 containLabel 平衡上下
+      const hasGrid = out.xAxis || out.yAxis
+      if (hasGrid && !out.grid) {
+        out.grid = { left: 42, right: 14, top: 30, bottom: 26, containLabel: true }
+      } else if (hasGrid && out.grid) {
+        out.grid = Object.assign({ containLabel: true }, out.grid)
+      }
+      // 注入 tooltip 兜底
+      out.tooltip = Object.assign({
+        show: true,
+        renderMode: 'richText',
+        confine: true,
+      }, out.tooltip || {})
+      return out
+    }
+
     function initChart() {
       return new Promise((resolve) => {
         const query = uni.createSelectorQuery().in(instance && instance.proxy)
@@ -141,18 +143,12 @@ export default {
             if (!node) { resolve(); return }
             if (res[0].width) width = res[0].width
             if (res[0].height) height = res[0].height
-
             dpr = getPixelRatio()
-            // 物理像素 = CSS 像素 × dpr（zrender 内部按 devicePixelRatio 统一缩放，不要再手动 ctx.scale）
             node.width = Math.max(1, Math.round(width * dpr))
             node.height = Math.max(1, Math.round(height * dpr))
             const ctx = node.getContext('2d')
-
             wxCanvas = createWxCanvasAdapter(node, ctx, width, height)
 
-            // setPlatformAPI：
-            // - createCanvas 优先返回离屏 2d canvas（自带 .getContext('2d')，不会误改主画布宽高）
-            // - loadImage 走 canvasNode.createImage()（小程序 Canvas 2D 图像加载）
             echarts.setPlatformAPI({
               createCanvas: function () {
                 try {
@@ -174,14 +170,13 @@ export default {
               },
             })
 
-            // 传入 devicePixelRatio，由 ECharts 内部统一缩放（不要在此之前手动 ctx.scale(dpr,dpr)）
             chart = echarts.init(wxCanvas, null, {
               renderer: 'canvas',
               width,
               height,
               devicePixelRatio: dpr,
             })
-            if (props.option) chart.setOption(props.option, true)
+            if (props.option) chart.setOption(normalizeOption(props.option), true)
             resolve()
           } catch (e) {
             console.error('[echart-box] init failed', e)
@@ -191,27 +186,51 @@ export default {
       })
     }
 
-    function onTouchStart(e) {
+    /**
+     * 触摸坐标换算：小程序 canvas type="2d" 的 touch event 自带 canvas 相对坐标 touch.x / touch.y（CSS 像素）。
+     * 缺失时用 clientX - rect.left 换算。zr 坐标系 = CSS 像素（ECharts 按 devicePixelRatio 内部放大）。
+     */
+    function toZrCoords(e) {
+      const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0])
+      if (!t) return null
+      // 优先 canvas 原生相对坐标
+      if (typeof t.x === 'number' && typeof t.y === 'number') {
+        return { zrX: t.x, zrY: t.y }
+      }
+      // 兜底：clientX/Y - 画布左上角
+      try {
+        const rect = (typeof wx !== 'undefined' && wx.createSelectorQuery) ? null : null
+        // canvas 撑满容器且容器在页面左上区域，clientX/Y 近似等于画布内坐标
+        return { zrX: t.clientX, zrY: t.clientY }
+      } catch (e2) {
+        return null
+      }
+    }
+
+    function dispatchZr(type, zrX, zrY) {
       if (!chart) return
       try {
         const zr = chart.getZr()
         if (!zr || !zr.handler) return
-        const t = e.touches && e.touches[0]
-        if (!t) return
-        zr.handler.trigger('click', t.clientX, t.clientY)
-      } catch (e2) {}
+        zr.handler.trigger(type, zrX, zrY)
+      } catch (e) {}
+    }
+
+    function onTouchStart(e) {
+      const c = toZrCoords(e)
+      if (!c) return
+      dispatchZr('mousedown', c.zrX, c.zrY)
+      dispatchZr('click', c.zrX, c.zrY)
     }
     function onTouchMove(e) {
-      if (!chart) return
-      try {
-        const zr = chart.getZr()
-        if (!zr || !zr.handler) return
-        const t = e.touches && e.touches[0]
-        if (!t) return
-        zr.handler.trigger('mousemove', t.clientX, t.clientY)
-      } catch (e2) {}
+      const c = toZrCoords(e)
+      if (!c) return
+      dispatchZr('mousemove', c.zrX, c.zrY)
     }
-    function onTouchEnd() {}
+    function onTouchEnd(e) {
+      const c = toZrCoords(e)
+      if (c) dispatchZr('mouseup', c.zrX, c.zrY)
+    }
 
     async function mount() {
       await nextTick()
@@ -227,7 +246,7 @@ export default {
 
     watch(() => props.option, (val) => {
       if (!chart || !val) return
-      try { chart.setOption(val, true) } catch (e) {}
+      try { chart.setOption(normalizeOption(val), true) } catch (e) {}
     }, { deep: true })
 
     return {
@@ -244,6 +263,9 @@ export default {
   min-height: 120px;
   position: relative;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 .ec-chart-canvas {
   width: 100%;

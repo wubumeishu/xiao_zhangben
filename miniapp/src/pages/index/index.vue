@@ -146,13 +146,13 @@
       </view>
 
       <!-- 手机：底部 4 Tab + 中央凸起 FAB（记一笔入口） -->
-      <view v-if="!isDesktop && active !== 'add'" class="tabbar">
+      <view v-if="!isDesktop" class="tabbar">
         <view
           v-for="t in tabItems"
           :key="t.key"
           class="tabbar-item"
           :class="{ 'is-active': active === t.key, 'is-center': t.center }"
-          @click="t.center ? switchPage('add') : switchPage(t.key)"
+          @click="t.center ? openAddPage() : switchPage(t.key)"
         >
           <view v-if="t.center" class="cta-fab">
             <text class="cta-fab-plus">＋</text>
@@ -236,6 +236,8 @@
       @close="showBillImport = false"
       @imported="showBillImport = false; refreshSyncState()"
     />
+    <!-- 系统返回手势拦截：弹窗打开时 page-container 激活，返回只关弹窗不退出小程序 -->
+    <page-container :show="hasOpenModal" @clickoverlay="closeTopModal" @afterleave="closeTopModal"></page-container>
     </view>
   </view>
 </template>
@@ -302,6 +304,22 @@ export default {
     const showMergeModal = ref(false)
     const mergeInfo = ref({})
     const showBillImport = ref(false)
+    // 弹窗栈：任意主页弹窗打开时拦截系统返回
+    const hasOpenModal = computed(() =>
+      showLedgerSheet.value || showCategoryManager.value || showTypeMgr.value ||
+      showAuthModal.value || showAccountInfo.value || showConflictModal.value ||
+      showMergeModal.value || showBillImport.value
+    )
+    function closeTopModal() {
+      if (showConflictModal.value) showConflictModal.value = false
+      else if (showMergeModal.value) showMergeModal.value = false
+      else if (showBillImport.value) showBillImport.value = false
+      else if (showAuthModal.value) showAuthModal.value = false
+      else if (showAccountInfo.value) showAccountInfo.value = false
+      else if (showTypeMgr.value) showTypeMgr.value = false
+      else if (showCategoryManager.value) showCategoryManager.value = false
+      else if (showLedgerSheet.value) showLedgerSheet.value = false
+    }
     // 同步状态（纯本地 / 同步中 / 已同步 / 有 N 条差异）
     const syncState = ref({ syncing: false, conflicts: 0, lastSynced: false, failed: false, failReason: '' })
     function currentUserId() { return auth.user && auth.user.id ? auth.user.id : null }
@@ -429,6 +447,10 @@ export default {
     // 数据备份：主包零重依赖，进「工具」分包页
     function openBackupTool() {
       uni.navigateTo({ url: '/pages-tools/local-backup' })
+    }
+    // 记一笔：独立路由页（消除双层顶栏 + 顶部灰白空隙）
+    function openAddPage() {
+      uni.navigateTo({ url: '/pages/add/index' })
     }
     async function onConflictResolved(table, id) {
       // 由 ConflictModal 调 resolveConflict；这里刷新状态
