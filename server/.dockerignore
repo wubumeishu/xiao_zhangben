@@ -1,0 +1,14 @@
+# 虚拟环境 / 本地数据库 / 日志 / 缓存
+.venv/
+venv/
+dev.db
+dev.db-wal
+dev.db-shm
+__pycache__/
+*.pyc
+*.log
+*_smoke_test.py
+.env
+
+# Git
+.git/

@@ -18,6 +18,11 @@ server/uvicorn*.err.log
 # 环境
 .env
 
+# 生产数据 & 备份（Docker 挂载）
+./data/
+./backups/
+server/.env
+
 # 无头浏览器调试缓存 / 调试脚本 / 临时文件
 _chrome_prof/
 _gen_pages*.py

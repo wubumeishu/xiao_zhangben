@@ -16,12 +16,16 @@ if settings.DATABASE_URL.startswith("sqlite"):
 
 engine = create_engine(settings.DATABASE_URL, connect_args=connect_args, echo=False)
 
-# SQLite WAL 模式（本地开发免安装、并发读友好）
+# SQLite 连接优化：WAL + 同步降级 + 忙等待 + 外键约束
+# 防止并发同步与管理端查询触发 SQLITE_BUSY 锁库
 if settings.DATABASE_URL.startswith("sqlite"):
     @event.listens_for(engine, "connect")
-    def _set_wal(dbapi_conn, record):
+    def _set_sqlite_pragmas(dbapi_conn, record):
         cursor = dbapi_conn.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=NORMAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

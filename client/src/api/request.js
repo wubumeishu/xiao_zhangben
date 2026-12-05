@@ -6,21 +6,22 @@
  * - 刷新失败：静默清除登录态（Local-First 数据不受影响）
  */
 
-// 基础地址：支持构建期环境变量（import.meta.env.VITE_API_BASE_URL）与运行时 globalThis 覆盖
-// 铁律：拿不到任何可用值时，必须落到硬编码本地后端，绝不允许发往当前页面（如 5173）
+// 基础地址：按环境自动切换，支持 VITE_API_BASE / globalThis.__XZB_API_BASE_URL__ 覆盖
+// 开发（DEV）→ http://127.0.0.1:8096（本地后端）
+// 生产（PROD）→ ''（同域相对路径 /api/...，由 Nginx 反代，零跨域）
+// 覆盖优先级：VITE_API_BASE > globalThis > 环境默认
 export const API_BASE_URL = normalizeBaseUrl(
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL) ||
+  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE) ||
   (typeof globalThis !== 'undefined' && globalThis.__XZB_API_BASE_URL__) ||
-  ''
+  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.PROD ? '' : 'http://127.0.0.1:8096')
 )
 
-/** 归一化 base url：去尾部斜杠；空值回退硬编码默认，保证 uni.request 永远是绝对 URL */
+/** 归一化 base url：去尾部斜杠；空值保持空（生产同域相对路径），保证 URL 拼接正确 */
 function normalizeBaseUrl(value) {
-  const raw = String(value || '').trim().replace(/\/+$/, '')
-  return raw || 'http://127.0.0.1:8096'
+  return String(value || '').trim().replace(/\/+$/, '')
 }
 
-/** 拼接最终请求 URL（绝对地址；路径统一以 /api 开头，不会重复 /api/api） */
+/** 拼接最终请求 URL（生产同域：/api/...；开发：http://127.0.0.1:8096/api/...） */
 export function buildRequestUrl(path) {
   const p = String(path || '')
   const withSlash = p.startsWith('/') ? p : '/' + p

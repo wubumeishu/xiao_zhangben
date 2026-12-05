@@ -40,8 +40,10 @@ async function request(path, { method = 'GET', body, auth = true, skipRedirect =
     const isAuthPath = path.startsWith('/auth/')
     if ((res.status === 401 || res.status === 403) && !isAuthPath && !skipRedirect) {
       authStore.logout()
-      if (location.pathname !== '/login') {
-        location.href = '/login?next=' + encodeURIComponent(location.pathname)
+      const base = import.meta.env.BASE_URL || '/'
+      const loginPath = base.replace(/\/$/, '') + '/login'
+      if (location.pathname !== loginPath) {
+        location.href = loginPath + '?next=' + encodeURIComponent(location.pathname)
       }
     }
     throw new ApiError(res.status, msg, data)

@@ -1,0 +1,36 @@
+# 小账本 · 后端 Docker 编排
+# 宿主机 Nginx（宝塔）负责 HTTPS + 静态文件 + /api/ 反代
+# Docker 仅运行 FastAPI 容器，端口仅绑本机 127.0.0.1:8096
+
+version: "3.8"
+
+services:
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    image: xiao-zhangben-server:latest
+    container_name: xzb-server
+    restart: unless-stopped
+    # 仅绑定本机回环，不暴露 80/443（宿主机 Nginx 负责对外）
+    ports:
+      - "127.0.0.1:8096:8096"
+    volumes:
+      # 生产数据库（WAL 模式，SQLite 单文件 + -wal + -shm）
+      - ./data:/app/data
+    env_file:
+      - ./server/.env
+    environment:
+      - ENV=production
+      - DATABASE_URL=sqlite:////app/data/prod.db
+    # 资源限制（可选，防止内存泄漏拖垮宿主）
+    # deploy:
+    #   resources:
+    #     limits:
+    #       memory: 512M
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8096/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
