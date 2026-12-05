@@ -4,17 +4,37 @@
  * - 自动携带 Bearer Access Token
  * - 401 时自动调用 /api/auth/refresh 刷新并重试一次原请求
  * - 刷新失败：静默清除登录态（Local-First 数据不受影响）
+ *
+ * 跨端（Phase 5A）：
+ * - 认证态持久化统一走 utils/storage.js（H5=localStorage 零迁移，MP-WEIXIN=uni 同步存储同键名）
+ * - MP-WEIXIN 端 API_BASE_URL 默认指向线上 https://ledger.aiyuechuan.cn（支持 VITE_MP_API_BASE 覆盖），绝不用相对路径 ''
  */
+import { kvGet, kvSet, kvRemove } from '../utils/storage.js'
 
-// 基础地址：按环境自动切换，支持 VITE_API_BASE / globalThis.__XZB_API_BASE_URL__ 覆盖
-// 开发（DEV）→ http://127.0.0.1:8096（本地后端）
-// 生产（PROD）→ ''（同域相对路径 /api/...，由 Nginx 反代，零跨域）
-// 覆盖优先级：VITE_API_BASE > globalThis > 环境默认
-export const API_BASE_URL = normalizeBaseUrl(
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE) ||
-  (typeof globalThis !== 'undefined' && globalThis.__XZB_API_BASE_URL__) ||
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.PROD ? '' : 'http://127.0.0.1:8096')
-)
+// 基础地址：按环境自动切换，支持 VITE_API_BASE / VITE_MP_API_BASE / globalThis.__XZB_API_BASE_URL__ 覆盖
+// H5 开发（DEV）→ http://127.0.0.1:8096（本地后端）
+// H5 生产（PROD）→ ''（同域相对路径 /api/...，由 Nginx 反代，零跨域）
+// MP-WEIXIN 生产 → https://ledger.aiyuechuan.cn（绝对 URL，小程序必须 HTTPS 白名单）
+// 覆盖优先级：VITE_API_BASE / VITE_MP_API_BASE > globalThis > 平台环境默认
+export const API_BASE_URL = normalizeBaseUrl(resolveDefaultBaseUrl())
+
+/** 按平台 + 环境变量解析默认 base url */
+function resolveDefaultBaseUrl() {
+  const env = (typeof import.meta !== 'undefined' && import.meta.env) || {}
+  const g = (typeof globalThis !== 'undefined' && globalThis.__XZB_API_BASE_URL__) || ''
+  // 小程序端：VITE_MP_API_BASE 覆盖 > 线上绝对地址（绝不用相对路径）
+  // #ifdef MP-WEIXIN
+  return g || env.VITE_MP_API_BASE || 'https://ledger.aiyuechuan.cn'
+  // #endif
+  // H5 / 其他端：VITE_API_BASE > globalThis > 环境默认
+  // #ifndef MP-WEIXIN
+  return (
+    env.VITE_API_BASE ||
+    g ||
+    (env.PROD ? '' : 'http://127.0.0.1:8096')
+  )
+  // #endif
+}
 
 /** 归一化 base url：去尾部斜杠；空值保持空（生产同域相对路径），保证 URL 拼接正确 */
 function normalizeBaseUrl(value) {
@@ -35,10 +55,10 @@ export const DEBUG_LOG_URLS =
 
 const TOKEN_KEY = 'xzb_auth'
 
-/** 读取本地持久化的认证状态（与 store/auth.js 共用 localStorage key） */
+/** 读取本地持久化的认证状态（与 store/auth.js 共用键名 xzb_auth，跨端走 storage.js） */
 export function readAuthState() {
   try {
-    const raw = localStorage.getItem(TOKEN_KEY)
+    const raw = kvGet(TOKEN_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw)
     if (parsed && parsed.accessToken && parsed.refreshToken) return parsed
@@ -50,8 +70,8 @@ export function readAuthState() {
 
 export function writeAuthState(state) {
   try {
-    if (!state) localStorage.removeItem(TOKEN_KEY)
-    else localStorage.setItem(TOKEN_KEY, JSON.stringify(state))
+    if (!state) kvRemove(TOKEN_KEY)
+    else kvSet(TOKEN_KEY, JSON.stringify(state))
   } catch (e) {}
 }
 

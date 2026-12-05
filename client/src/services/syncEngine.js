@@ -14,6 +14,7 @@ import { pushChanges, pullChanges } from '../api/sync.js'
 import { db } from '../db/index.js'
 import { uuid, syncMeta, GUEST_DEFAULT_LEDGER } from '../db/schema.js'
 import { useLedgerStore } from '../store/ledger.js'
+import { kvGet, kvSet, kvRemove } from '../utils/storage.js'
 
 // 6 张业务表
 const SYNC_TABLES = ['ledgers', 'accounts', 'categories', 'transactions', 'budgets', 'account_types']
@@ -125,22 +126,22 @@ function cursorKey(userId) { return CURSOR_PREFIX + userId }
 function conflictKey(userId) { return CONFLICT_PREFIX + userId }
 
 export function readCursor(userId) {
-  try { return Number(localStorage.getItem(cursorKey(userId))) || 0 } catch (e) { return 0 }
+  try { return Number(kvGet(cursorKey(userId))) || 0 } catch (e) { return 0 }
 }
 function writeCursor(userId, ts) {
-  try { localStorage.setItem(cursorKey(userId), String(ts)) } catch (e) { /* ignore */ }
+  try { kvSet(cursorKey(userId), String(ts)) } catch (e) { /* ignore */ }
 }
 
 export function readConflicts(userId) {
   try {
-    const raw = localStorage.getItem(conflictKey(userId))
+    const raw = kvGet(conflictKey(userId))
     return raw ? JSON.parse(raw) : []
   } catch (e) { return [] }
 }
 function writeConflicts(userId, list) {
   try {
-    if (Array.isArray(list) && list.length === 0) localStorage.removeItem(conflictKey(userId))
-    else localStorage.setItem(conflictKey(userId), JSON.stringify(list))
+    if (Array.isArray(list) && list.length === 0) kvRemove(conflictKey(userId))
+    else kvSet(conflictKey(userId), JSON.stringify(list))
   } catch (e) { /* ignore */ }
 }
 
@@ -203,7 +204,21 @@ function isPushable(record) {
 }
 
 function isOnline() {
+  // #ifdef MP-WEIXIN
+  // 小程序端无 navigator；走 uni.getNetworkType 同步探测（失败按在线处理，Local-First 不阻塞）
+  try {
+    let online = true
+    if (typeof uni !== 'undefined' && uni.getNetworkTypeSync) {
+      online = uni.getNetworkTypeSync() !== 'none'
+    } else if (typeof wx !== 'undefined' && wx.getNetworkTypeSync) {
+      online = wx.getNetworkTypeSync() !== 'none'
+    }
+    return online
+  } catch (e) { return true }
+  // #endif
+  // #ifndef MP-WEIXIN
   try { return navigator.onLine !== false } catch (e) { return true }
+  // #endif
 }
 
 // ============================================================

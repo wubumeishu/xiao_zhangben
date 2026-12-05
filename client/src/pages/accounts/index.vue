@@ -106,6 +106,7 @@
 <script>
 import { ref, computed, reactive } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { kvGet, kvSet } from '../../utils/storage.js'
 import { sortDescByOccurredAt, displayTime } from '../../utils/datetime.js'
 
 // 内置类型 + 可扩展
@@ -165,7 +166,7 @@ export default {
     // 首次为空时写入默认 5 项
     function loadAccountTypes() {
       try {
-        const raw = localStorage.getItem('xzb_account_types')
+        const raw = kvGet('xzb_account_types')
         if (raw) {
           const arr = JSON.parse(raw)
           if (Array.isArray(arr) && arr.length > 0) {
@@ -181,7 +182,7 @@ export default {
         { name: '微信', icon: '🟢' },
         { name: '信用卡', icon: '🏦' },
       ]
-      try { localStorage.setItem('xzb_account_types', JSON.stringify(defaults)) } catch (e) {}
+      try { kvSet('xzb_account_types', JSON.stringify(defaults)) } catch (e) {}
       return defaults.map((t) => t.name)
     }
     const allTypes = computed(() => {
