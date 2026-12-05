@@ -13,7 +13,7 @@ export default {
 </script>
 
 <style>
-/* ===== 全局基础（小程序端） ===== */
+/* ===== 全局基础（小程序端，仅用 page 伪类 + 类选择器，避免标签名/ID/属性选择器） ===== */
 page {
   background: #F7F8FA;
   color: #111827;
@@ -21,35 +21,21 @@ page {
   font-variant-numeric: tabular-nums;
   margin: 0;
   padding: 0;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* 隐藏滚动条（小程序端无 scrollbar 概念，保留声明无害） */
-page, view, scroll-view {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-/* 金额数字等宽（防跳动） */
-text, view, input, button, .amount, .price {
+/* 金额数字等宽（防跳动）：仅类选择器 */
+.amount, .price {
   font-variant-numeric: tabular-nums;
 }
 
-/* ===== 微信小程序专属 UI 细节（Phase 5B） ===== */
-/* 1) 按钮默认边框：uni-app 会把 <button> 渲染成小程序原生 button，自带 ::after 边框，去掉 */
-button::after {
-  border: none;
-}
-
-/* 2) 底部安全区：iOS 全面屏手势条区域（TabBar / 固定底栏 / FAB 统一用变量） */
-page {
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-}
+/* 底部安全区工具类 */
 .safe-bottom-pad {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* 3) 弹窗打开时的滚动穿透防护：遮罩层显示时锁住 page 滚动（配合 .sheet-backdrop 使用） */
-body.no-scroll, page.no-scroll {
+/* 弹窗打开时锁滚动 */
+.page-no-scroll {
   overflow: hidden;
   position: fixed;
   width: 100%;
