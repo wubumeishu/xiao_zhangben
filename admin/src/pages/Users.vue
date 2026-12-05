@@ -52,14 +52,16 @@
               <td class="dim">{{ formatTs(u.created_at) }}</td>
               <td class="dim">{{ u.last_login_at ? formatTs(u.last_login_at) : '从未' }}</td>
               <td class="actions">
-                <template v-if="canManage(u)">
-                  <button class="btn-ghost" :disabled="actionLoading === u.id" @click="toggleActive(u)">{{ u.is_active ? '禁用' : '启用' }}</button>
-                  <button class="btn-ghost" :disabled="actionLoading === u.id" @click="openReset(u)">重置密码</button>
-                  <button class="btn-danger" :disabled="actionLoading === u.id" @click="onDelete(u)">删除</button>
-                </template>
-                <template v-else>
-                  <span class="dim self-note">{{ u.id === auth.user?.id ? '当前登录账号' : '其他管理员' }}</span>
-                </template>
+                <div class="action-group">
+                  <template v-if="canManage(u)">
+                    <button class="btn-ghost" :disabled="actionLoading === u.id" @click="toggleActive(u)">{{ u.is_active ? '禁用' : '启用' }}</button>
+                    <button class="btn-ghost" :disabled="actionLoading === u.id" @click="openReset(u)">重置密码</button>
+                    <button class="btn-danger" :disabled="actionLoading === u.id" @click="onDelete(u)">删除</button>
+                  </template>
+                  <template v-else>
+                    <span class="dim self-note">{{ u.id === auth.user?.id ? '当前登录账号' : '其他管理员' }}</span>
+                  </template>
+                </div>
               </td>
             </tr>
             <tr v-if="!items.length">
@@ -197,10 +199,11 @@ defineExpose({ refresh: () => load() })
 .filter-input { flex: 1; max-width: 360px; }
 .filter-select { width: 140px; }
 .table-card { overflow: auto; padding: 0; }
-table.admin th, table.admin td { white-space: nowrap; }
+table.admin th, table.admin td { white-space: nowrap; vertical-align: middle; }
 table.admin th.num, table.admin td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .actions-col { width: 240px; }
-.actions { display: flex; gap: 6px; }
+.actions { vertical-align: middle; }
+.action-group { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .user-cell { display: flex; flex-direction: column; }
 .user-name { font-weight: 500; color: var(--color-text); }
 .user-email { font-size: 12px; color: var(--color-text-sub); }
