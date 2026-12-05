@@ -1,6 +1,7 @@
 # 依赖 / 构建产物
 node_modules/
 client/dist/
+miniapp/dist/
 server/.venv/
 **/__pycache__/
 *.pyc

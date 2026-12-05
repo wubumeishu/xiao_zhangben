@@ -1,0 +1,280 @@
+<!-- 本地手动备份（微信小程序原生文件 I/O，Phase 5B）：
+     导出 JSON 写 USER_DATA_PATH 后经 wx.shareFileMessage 唤起微信转发（不支持则降级复制到剪贴板）；
+     导入走 wx.chooseMessageFile 选聊天里的 .json 备份；
+     表格导出：主包不引 xlsx（2MB 红线），导出 CSV（Excel/WPS 可直接打开）。 -->
+<template>
+  <view class="backup-card">
+    <text class="backup-title">数据备份</text>
+    <text class="backup-desc">导出全部数据为 JSON（经微信转发），换设备时从聊天里导入恢复</text>
+
+    <view class="backup-actions">
+      <view class="backup-btn" @click="exportJson"><text>⬇ 导出 JSON 备份</text></view>
+      <view class="backup-btn backup-btn-xlsx" @click="exportCsv"><text>📊 导出账本 CSV</text></view>
+      <view class="backup-btn backup-btn-import" @click="triggerImport"><text>⬆ 导入 JSON 备份</text></view>
+    </view>
+
+    <view v-if="pending" class="backup-summary">
+      <text class="backup-summary-title">待导入备份</text>
+      <view class="backup-summary-rows">
+        <view class="bss-row"><text class="bss-k">导出时间</text><text class="bss-v">{{ fmtTime(pending.exportedAt || pending.exported_at) }}</text></view>
+        <view class="bss-row"><text class="bss-k">账本</text><text class="bss-v">{{ pending.ledgers ? pending.ledgers.length : 0 }} 个</text></view>
+        <view class="bss-row"><text class="bss-k">账户</text><text class="bss-v">{{ pending.accounts ? pending.accounts.length : 0 }} 个</text></view>
+        <view class="bss-row"><text class="bss-k">流水</text><text class="bss-v">{{ pending.transactions ? pending.transactions.length : 0 }} 条</text></view>
+      </view>
+      <text class="backup-mode-title">恢复模式</text>
+      <view class="backup-opt" :class="{ 'is-on': importMode === 'incremental' }" @click="importMode = 'incremental'">
+        <view class="bcb" :class="{ 'is-on': importMode === 'incremental' }">{{ importMode === 'incremental' ? '✓' : '' }}</view>
+        <text class="backup-opt-label">增量合并（推荐）</text>
+        <text class="backup-opt-desc">按 ID 跳过已有，仅补入缺失记录</text>
+      </view>
+      <view class="backup-opt" :class="{ 'is-on': importMode === 'overwrite' }" @click="importMode = 'overwrite'">
+        <view class="bcb" :class="{ 'is-on': importMode === 'overwrite' }">{{ importMode === 'overwrite' ? '✓' : '' }}</view>
+        <text class="backup-opt-label">全量覆盖恢复</text>
+        <text class="backup-opt-desc">清空本地业务表后整体恢复</text>
+      </view>
+      <view class="backup-import-btn" :class="{ 'is-danger': importMode === 'overwrite' }" @click="confirmImport">
+        <text>{{ importMode === 'overwrite' ? '⚠ 覆盖并恢复' : '确认导入' }}</text>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script>
+import { ref } from 'vue'
+import { useLedgerStore } from '../store/ledger.js'
+import { useAuthStore } from '../store/auth.js'
+import { db } from '../db/index.js'
+import { kvRemove } from '../utils/storage.js'
+
+const TABLES = ['ledgers', 'accounts', 'categories', 'transactions', 'budgets', 'account_types']
+const CSV_ROW_SEP = String.fromCharCode(13, 10)
+const UTF8_BOM = String.fromCharCode(0xFEFF)
+
+// 文件读写（wx.getFileSystemManager）
+function fso() { return wx.getFileSystemManager() }
+
+export default {
+  name: 'LocalBackup',
+  setup() {
+    const store = useLedgerStore()
+    const auth = useAuthStore()
+    const pending = ref(null)
+    const importMode = ref('incremental')
+
+    function pad(n) { return String(n).padStart(2, '0') }
+    function tsNow() {
+      const d = new Date()
+      return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes())
+    }
+    function fmtTime(v) {
+      if (!v) return '—'
+      const d = new Date(v)
+      return isNaN(d) ? String(v) : d.toLocaleString()
+    }
+
+    // 1) JSON 全量备份：写 USER_DATA_PATH -> wx.shareFileMessage 转发（不支持则降级剪贴板）
+    async function exportJson() {
+      await db.init()
+      const data = {
+        app: 'xiao-zhangben',
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+      }
+      for (const t of TABLES) {
+        try { data[t] = await db.listAll(t) } catch (e) { data[t] = [] }
+      }
+      const jsonText = JSON.stringify(data, null, 2)
+      try {
+        const filePath = wx.env.USER_DATA_PATH + '/小账本备份_' + tsNow() + '.json'
+        fso().writeFileSync(filePath, jsonText, 'utf-8')
+        if (wx.shareFileMessage) {
+          wx.shareFileMessage({
+            filePath,
+            fileName: '小账本备份_' + tsNow() + '.json',
+            success: () => uni.showToast({ title: '已唤起转发，发到「文件传输助手」留存', icon: 'none' }),
+            fail: () => {
+              try {
+                uni.setClipboardData({ data: jsonText })
+                uni.showToast({ title: '备份已复制到剪贴板', icon: 'none' })
+              } catch (e2) {
+                uni.showToast({ title: '转发失败，备份已存本地', icon: 'none' })
+              }
+            },
+          })
+        } else {
+          uni.showToast({ title: '备份已存本地（转发需更高基础库）', icon: 'none' })
+        }
+      } catch (e) {
+        uni.showToast({ title: '导出失败：' + (e && e.message || e), icon: 'none' })
+      }
+    }
+
+    // 2) 导出当前账本 CSV（主包零 xlsx 依赖；Excel/WPS 可直接打开）
+    async function exportCsv() {
+      const activeId = store.activeLedgerId
+      const ledgerName = (store.ledgers.find((l) => l.id === activeId) || {}).name || '当前账本'
+      const rows = (store.transactions || [])
+        .filter((t) => t.ledger_id === activeId && t.deleted_at == null)
+        .map((t) => {
+          const cat = store.categories.find((x) => x.id === t.category_id)
+          const acct = store.accounts.find((x) => x.id === t.account_id)
+          const tgt = store.accounts.find((x) => x.id === t.target_account_id)
+          const typeName = { expense: '支出', income: '收入', transfer: '转账' }[t.type] || t.type
+          return [
+            String(t.occurred_at || '').slice(0, 16).replace('T', ' '),
+            typeName,
+            cat ? cat.name : (t.type === 'transfer' ? '转账' : '—'),
+            String(Number(t.amount) || 0),
+            acct ? acct.name : '—',
+            tgt ? tgt.name : '',
+            t.note || '',
+          ]
+        })
+      const header = ['时间', '类型', '分类', '金额', '账户', '转入账户', '备注']
+      const csv = [header, ...rows]
+        .map((line) => line.map((cell) => '"' + String(cell == null ? '' : cell).replace(/"/g, '""') + '"').join(','))
+        .join(CSV_ROW_SEP)
+      const text = UTF8_BOM + csv
+      try {
+        const filePath = wx.env.USER_DATA_PATH + '/' + ledgerName + '_流水_' + tsNow() + '.csv'
+        fso().writeFileSync(filePath, text, 'utf-8')
+        if (wx.shareFileMessage) {
+          wx.shareFileMessage({
+            filePath,
+            fileName: ledgerName + '_流水_' + tsNow() + '.csv',
+            success: () => uni.showToast({ title: '已唤起转发（' + rows.length + ' 行）', icon: 'none' }),
+            fail: () => uni.showToast({ title: 'CSV 已存本地', icon: 'none' }),
+          })
+        } else {
+          uni.showToast({ title: 'CSV 已存本地', icon: 'none' })
+        }
+      } catch (e) {
+        uni.showToast({ title: '导出失败：' + (e && e.message || e), icon: 'none' })
+      }
+    }
+
+    // 3) 导入：wx.chooseMessageFile 选聊天里的 .json -> readFileSync 解析 -> 复用增量/覆盖逻辑
+    function triggerImport() {
+      if (!wx.chooseMessageFile) {
+        uni.showToast({ title: '当前环境不支持从聊天选文件', icon: 'none' })
+        return
+      }
+      wx.chooseMessageFile({
+        count: 1,
+        type: 'file',
+        extension: ['json'],
+        success: (res) => {
+          const file = res && res.tempFiles && res.tempFiles[0]
+          if (!file) return
+          try {
+            const text = fso().readFileSync(file.path, 'utf-8')
+            const data = JSON.parse(text)
+            if (!data || !Array.isArray(data.ledgers) || !Array.isArray(data.accounts)) {
+              uni.showToast({ title: '备份文件格式不正确', icon: 'none' })
+              return
+            }
+            for (const t of TABLES) if (!Array.isArray(data[t])) data[t] = []
+            pending.value = data
+            importMode.value = 'incremental'
+          } catch (e) {
+            uni.showToast({ title: 'JSON 解析失败', icon: 'none' })
+          }
+        },
+        fail: () => { /* 用户取消 */ },
+      })
+    }
+
+    // 4) 导入执行
+    function confirmImport() {
+      if (!pending.value) return
+      if (importMode.value === 'overwrite') {
+        uni.showModal({
+          title: '⚠ 全量覆盖',
+          content: '将清空本地全部业务数据（账本/账户/分类/流水/预算/账户类型）并用备份整体恢复，原数据不可找回。确定继续？',
+          confirmText: '覆盖',
+          success: (r) => { if (r.confirm) doImport('overwrite') },
+        })
+        return
+      }
+      uni.showModal({
+        title: '增量合并',
+        content: '按 ID 跳过本地已有记录，仅补入缺失记录并标为 dirty，不会破坏现有数据。确定继续？',
+        confirmText: '导入',
+        success: (r) => { if (r.confirm) doImport('incremental') },
+      })
+    }
+
+    async function doImport(mode) {
+      const data = pending.value
+      if (!data) return
+      await db.init()
+      if (mode === 'overwrite') {
+        for (const t of TABLES) await db.clear(t)
+        for (const t of TABLES) {
+          for (const rec of data[t] || []) await db.put(t, rec)
+        }
+        try {
+          const uid = auth && auth.user && auth.user.id ? String(auth.user.id) : null
+          if (uid) {
+            kvRemove('xzb_sync_cursor_' + uid)
+            kvRemove('xzb_sync_conflicts_' + uid)
+          }
+        } catch (e) {}
+      } else {
+        for (const t of TABLES) {
+          const local = await db.listAll(t)
+          const have = new Set(local.map((r) => r.id))
+          for (const rec of data[t] || []) {
+            if (have.has(rec.id)) continue
+            const plain = Object.assign({}, rec, { base_version: 0, sync_status: 'dirty' })
+            await db.put(t, plain)
+          }
+        }
+      }
+      await store.reloadFromDb()
+      pending.value = null
+      uni.showToast({ title: mode === 'overwrite' ? '已覆盖恢复' : '已增量合并', icon: 'success' })
+      store.syncTick += 1
+    }
+
+    return {
+      pending, importMode, TABLES,
+      exportJson, exportCsv, triggerImport, confirmImport,
+      fmtTime,
+    }
+  },
+}
+</script>
+
+<style scoped>
+.backup-card { background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 12px; padding: 14px; margin: 0 16px 12px; }
+.backup-title { display: block; font-size: 14px; font-weight: 700; color: #111827; margin-bottom: 4px; }
+.backup-desc { display: block; font-size: 12px; color: #9CA3AF; margin-bottom: 12px; line-height: 1.5; }
+.backup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.backup-btn { flex: 1; min-width: 90px; padding: 10px; text-align: center; background: #2563EB; color: #FFFFFF; font-size: 12px; font-weight: 600; border-radius: 8px; }
+.backup-btn:active { background: #1D4ED8; }
+.backup-btn-xlsx { background: #10B981; }
+.backup-btn-xlsx:active { background: #059669; }
+.backup-btn-import { background: #F7F8FA; color: #374151; border: 1px solid #EAEDF2; }
+.backup-btn-import:active { background: #EAEDF2; }
+
+.backup-summary { margin-top: 14px; padding-top: 12px; border-top: 1px solid #F0F2F5; }
+.backup-summary-title { display: block; font-size: 12px; font-weight: 700; color: #111827; margin-bottom: 8px; }
+.backup-summary-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.bss-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #F7F8FA; border-radius: 6px; padding: 6px 8px; }
+.bss-k { font-size: 11px; color: #9CA3AF; }
+.bss-v { font-size: 12px; color: #374151; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.backup-mode-title { display: block; font-size: 12px; font-weight: 700; color: #111827; margin-bottom: 8px; }
+.backup-opt { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid #EAEDF2; border-radius: 8px; margin-bottom: 8px; }
+.backup-opt.is-on { border-color: #2563EB; background: #F5F9FF; }
+.bcb { width: 16px; height: 16px; flex-shrink: 0; border: 1.5px solid #CBD5E1; border-radius: 4px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #FFFFFF; }
+.bcb.is-on { background: #2563EB; border-color: #2563EB; }
+.backup-opt-label { font-size: 13px; font-weight: 600; color: #111827; }
+.backup-opt-desc { font-size: 11px; color: #9CA3AF; margin-left: auto; }
+
+.backup-import-btn { padding: 11px; text-align: center; background: #2563EB; color: #FFFFFF; font-size: 13px; font-weight: 700; border-radius: 8px; }
+.backup-import-btn:active { background: #1D4ED8; }
+.backup-import-btn.is-danger { background: #DC2626; }
+.backup-import-btn.is-danger:active { background: #B91C1C; }
+</style>

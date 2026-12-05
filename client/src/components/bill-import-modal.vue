@@ -9,8 +9,9 @@
 
       <!-- Step 1：选文件 -->
       <view v-if="step === 1" class="bi-step">
-        <!-- H5：选文件区（原生 JS 注入 document.createElement('input') 触发系统选择器 + 原生 drop） -->
-        <!-- #ifdef H5 -->
+        <!-- 选文件区：uni-app H5 会把 <input> 渲染成 uni-input 包组件（丢 type=file，点不开）。
+             改为「样式化卡片 + 原生 JS 注入 document.createElement('input')」触发系统选择器，
+             完全不依赖 uni 的 <input> 渲染。拖拽仍支持（原生 drop 到该 input）。 -->
         <view class="bi-drop" @click="pickFile" @dragover.prevent="hover = true" @dragleave="hover = false" @drop.prevent="onDrop">
           <text class="bi-drop-icon">📄</text>
           <text class="bi-drop-text">点击选择或拖入外部账单文件（CSV / XLSX / XLS）</text>
@@ -19,14 +20,6 @@
         <view class="bi-actions-row">
           <view class="bi-btn bi-btn-primary" @click="pickFile"><text>选择 CSV 文件</text></view>
         </view>
-        <!-- #endif -->
-        <!-- #ifdef MP-WEIXIN -->
-        <view class="bi-drop" @click="pickFile">
-          <text class="bi-drop-icon">📄</text>
-          <text class="bi-drop-text">账单导入将在小程序端后续版本支持</text>
-          <text class="bi-drop-hint">当前请使用 H5 端导入（CSV / XLSX / XLS）</text>
-        </view>
-        <!-- #endif -->
         <view v-if="parseError" class="bi-err"><text>{{ parseError }}</text></view>
         <view v-if="parsing" class="bi-spin"><text>解析中…</text></view>
       </view>
@@ -212,12 +205,6 @@ export default {
     const hover = ref(false)
     // 原生 JS 注入 file input（不依赖 uni-app <input> 渲染，避免被包成 uni-input 丢 type）
     function pickFile() {
-      // #ifdef MP-WEIXIN
-      // 小程序端 5A 占位：文件选择暂不可用（Phase 5B 用 wx.chooseMessageFile + FileSystemManager 补齐）
-      uni.showToast({ title: '小程序端账单导入即将支持', icon: 'none' })
-      return
-      // #endif
-      // #ifdef H5
       const el = document.createElement('input')
       el.type = 'file'
       el.accept = '.csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel'
@@ -229,7 +216,6 @@ export default {
       }, { once: true })
       document.body.appendChild(el)
       el.click()
-      // #endif
     }
     function onDrop(ev) {
       hover.value = false

@@ -52,16 +52,9 @@
     "mp-weixin" : {
         "appid" : "",
         "setting" : {
-            "es6" : true,
-            "postcss" : true,
-            "minified" : true,
             "urlCheck" : false
         },
-        "usingComponents" : true,
-        "lazyCodeLoading" : "requiredComponents",
-        "optimization" : {
-            "subPackages" : true
-        }
+        "usingComponents" : true
     },
     "mp-alipay" : {
         "usingComponents" : true

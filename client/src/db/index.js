@@ -13,7 +13,6 @@
 import { createAdapter, SUPPORTED_TABLES } from './adapter.js'
 import { buildSeeds } from './schema.js'
 import { monthKey } from '../utils/datetime.js'
-import { kvGet, kvSet } from '../utils/storage.js'
 
 const adapter = createAdapter()
 
@@ -22,9 +21,9 @@ const SEED_FLAG_KEY = 'xzb_seeded_v1'
 
 async function ensureSeeded() {
   try {
-    if (kvGet(SEED_FLAG_KEY)) return
+    if (localStorage.getItem(SEED_FLAG_KEY)) return
   } catch (e) {
-    // 某些环境下存储不可用，跳过检查
+    // 某些环境下 localStorage 不可用（如 file:// 协议下部分浏览器），跳过检查
   }
   const seeds = buildSeeds()
   for (const table of SUPPORTED_TABLES) {
@@ -36,7 +35,7 @@ async function ensureSeeded() {
     }
   }
   try {
-    kvSet(SEED_FLAG_KEY, String(Date.now()))
+    localStorage.setItem(SEED_FLAG_KEY, String(Date.now()))
   } catch (e) {
     // 忽略
   }

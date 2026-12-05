@@ -1,0 +1,574 @@
+<!-- 概览 / 手机明细首页：4 统计卡 + 分类占比环形图 + 每日趋势 + 预算进度 + 最近流水 -->
+<template>
+  <view class="page">
+    <!-- 4 张统计卡片（PC 横排 4 列，手机 2 列） -->
+    <view class="summary-grid">
+      <view class="sum-card">
+        <text class="sum-label">本月支出</text>
+        <view class="sum-value expense">¥{{ Number(summary.expense || 0).toFixed(2) }}</view>
+      </view>
+      <view class="sum-card">
+        <text class="sum-label">本月收入</text>
+        <view class="sum-value income">¥{{ Number(summary.income || 0).toFixed(2) }}</view>
+      </view>
+      <view class="sum-card">
+        <text class="sum-label">本月结余</text>
+        <view class="sum-value" :class="{ income: summary.balance >= 0, expense: summary.balance < 0 }">{{ summary.balance < 0 ? '-' : '' }}¥{{ Number(Math.abs(summary.balance || 0)).toFixed(2) }}</view>
+      </view>
+      <view class="sum-card">
+        <text class="sum-label">净资产</text>
+        <view class="sum-value" :class="{ negative: totalBalance < 0 }">{{ totalBalance < 0 ? '-' : '' }}¥{{ Number(Math.abs(totalBalance || 0)).toFixed(2) }}</view>
+      </view>
+    </view>
+
+    <!-- 分类支出占比（ECharts 环形图：中心总额 + 悬浮占比 + >6 项归并「其他」） -->
+    <view class="chart-card">
+      <text class="chart-title">本月分类支出占比</text>
+      <EChartBox v-if="donutOption" :option="donutOption" height="240px" />
+      <view v-else class="donut-empty"><text>暂无支出数据</text></view>
+    </view>
+
+    <!-- 本月每日收支趋势（ECharts：支出红柱 + 收入绿柱 + 结余折线，月内 1~31 日刻度） -->
+    <view class="chart-card">
+      <text class="chart-title">本月每日收支趋势</text>
+      <EChartBox v-if="trendOption" :option="trendOption" height="260px" />
+      <view v-else class="bar-empty"><text>本月暂无流水</text></view>
+    </view>
+
+    <!-- 本月预算进度概览 -->
+    <view v-if="budgetOverview.length > 0" class="chart-card">
+      <text class="chart-title">本月预算进度</text>
+      <view class="budget-list">
+        <view v-for="b in budgetOverview" :key="b.id" class="budget-row">
+          <view class="budget-row-head">
+            <text class="budget-name">{{ b.label }}</text>
+            <text class="budget-pct" :class="b.pctClass">{{ b.pct }}%</text>
+          </view>
+          <view class="budget-bar">
+            <view class="budget-bar-fill" :style="{ width: b.pct + '%', background: b.barColor }"></view>
+          </view>
+          <view class="budget-row-nums">
+            <text>已用 ¥{{ fmt(b.used) }}</text>
+            <text :class="{ over: b.used > b.amount }">剩余 ¥{{ fmt(Math.max(0, b.amount - b.used)) }}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 最近流水 -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">最近流水</text>
+        <view class="section-more" @click="toggleShowAll">
+          <text>查看全部 ›</text>
+        </view>
+      </view>
+      <view class="tx-list">
+        <view v-if="recent.length === 0" class="tx-empty">
+          <text>暂无流水，点「记一笔」开始</text>
+        </view>
+        <view v-for="g in recentGrouped" :key="g.date" class="tx-day">
+          <view class="tx-day-head">
+            <text class="tx-day-label">{{ g.label }}</text>
+            <text class="tx-day-net" :class="{ income: g.net >= 0, expense: g.net < 0 }">
+              {{ g.net >= 0 ? '+' : '-' }}¥{{ fmt(Math.abs(g.net)) }}
+            </text>
+          </view>
+          <view v-for="t in g.items" :key="t.id" class="tx-item" @click="editTx(t)">
+            <view class="tx-icon" :style="{ background: catColor(t.category_id) + '18', color: catColor(t.category_id) }">
+              <text>{{ catIcon(t.category_id) }}</text>
+            </view>
+            <view class="tx-info">
+              <text class="tx-cat">{{ catName(t.category_id) }}</text>
+              <text class="tx-note">{{ t.note || (t.type === 'transfer' ? '转账' : '') }}</text>
+            </view>
+            <view class="tx-right">
+              <text class="tx-amount" :class="{ income: t.type === 'income', expense: t.type === 'expense', transfer: t.type === 'transfer' }">
+                {{ t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '' }}¥{{ fmt(t.amount) }}
+              </text>
+              <text class="tx-time" v-if="displayTime(t.occurred_at)">{{ displayTime(t.occurred_at) }}</text>
+              <text class="tx-account">{{ nameOf(t.account_id) }}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+  </view>
+</template>
+
+<script>
+import { ref, computed } from 'vue'
+import { useLedgerStore } from '../../store/ledger.js'
+import { dayKey, monthKey, displayTime, sortDescByOccurredAt } from '../../utils/datetime.js'
+import EChartBox from '../../components/echart-box.vue'
+
+const CIRC = 2 * Math.PI * 48 // 环形周长（r=48）
+const expenseColor = '#EF4444'
+const incomeColor = '#10B981'
+
+export default {
+  name: 'OverviewPage',
+  components: { EChartBox },
+  emits: ['view-all'],
+  setup(props, { emit }) {
+    const store = useLedgerStore()
+
+    function todayStr() {
+      const d = new Date()
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+    }
+    const month = monthKey(todayStr())
+
+    const summary = computed(() => {
+      let s
+      try {
+        s = store.summarizeMonth(store.activeTransactions, month)
+      } catch (e) {
+        s = { income: 0, expense: 0, balance: 0 }
+      }
+      return {
+        income: Number(s && s.income) || 0,
+        expense: Number(s && s.expense) || 0,
+        balance: Number(s && s.balance) || 0,
+      }
+    })
+    const totalBalance = computed(() => {
+      const bal = store.activeAccounts.reduce((sum, a) => sum + (Number(store.balances[a.id]) || 0), 0)
+      return Number(bal) || 0
+    })
+
+    // 分类支出占比（环形图数据）
+    const donutSegments = computed(() => {
+      const map = {}
+      for (const t of store.activeTransactions) {
+        if (t.type !== 'expense' || !t.category_id) continue
+        if (monthKey(t.occurred_at) !== month) continue
+        map[t.category_id] = (map[t.category_id] || 0) + t.amount
+      }
+      const total = Object.values(map).reduce((s, v) => s + v, 0)
+      if (total === 0) return []
+      const C = CIRC
+      let acc = 0
+      const out = []
+      // 按金额降序
+      const entries = Object.entries(map).sort((a, b) => b[1] - a[1])
+      for (const [catId, amt] of entries) {
+        const c = store.activeCategories.find((x) => x.id === catId)
+        const dash = (amt / total) * C
+        out.push({
+          id: catId,
+          name: c ? c.name : '未知',
+          color: c ? c.color : '#9CA3AF',
+          total: amt,
+          pct: Math.round((amt / total) * 100),
+          dash: dash,
+          offset: -acc,
+        })
+        acc += dash
+      }
+      return out
+    })
+
+    // 本月每日收支趋势（柱状图数据）
+    const dailyBars = computed(() => {
+      const now = new Date()
+      const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+      const txs = store.activeTransactions.filter((t) => monthKey(t.occurred_at) === month)
+      const bars = []
+      let max = 0
+      for (let d = 1; d <= daysInMonth; d++) {
+        const prefix = month + '-' + String(d).padStart(2, '0')
+        let inc = 0, exp = 0
+        for (const t of txs) {
+          if (dayKey(t.occurred_at) !== prefix) continue
+          if (t.type === 'income') inc += t.amount
+          else if (t.type === 'expense') exp += t.amount
+        }
+        max = Math.max(max, inc, exp)
+        bars.push({ day: d, income: inc, expense: exp, max })
+      }
+      if (max === 0) max = 1
+      return bars.map((b) => ({ ...b, max }))
+    })
+    const barW = 300 // SVG 视口宽
+    function barY(v, max) {
+      const h = barH(v, max)
+      return 90 - h
+    }
+    function barH(v, max) {
+      if (max <= 0) return 0
+      return (v / max) * 70
+    }
+
+    // ECharts：分类占比环形图（中心显示总支出，>6 项尾部归并为「其他」）
+    const donutOption = computed(() => {
+      const segs = donutSegments.value
+      if (!segs.length) return null
+      // 前 5 项保留，其余归并为「其他」
+      const top = segs.slice(0, 5)
+      const rest = segs.slice(5)
+      const otherAmt = rest.reduce((s, x) => s + x.total, 0)
+      const data = top.map((s) => ({ name: s.name, value: s.total, itemStyle: { color: s.color } }))
+      if (otherAmt > 0) data.push({ name: '其他', value: otherAmt, itemStyle: { color: '#9CA3AF' } })
+      const totalExp = summary.value.expense || 0
+      return {
+        color: ['#EF4444', '#F59E0B', '#3B82F6', '#10B981', '#8B5CF6', '#EC4899', '#9CA3AF'],
+        tooltip: { trigger: 'item', formatter: (p) => p.name + '：¥' + (Number(p.value) || 0).toFixed(2) + '（' + p.percent + '%）' },
+        legend: { bottom: 0, left: 'center', textStyle: { fontSize: 11, color: '#6B7280' } },
+        series: [
+          {
+            type: 'pie',
+            radius: ['46%', '72%'],
+            center: ['50%', '42%'],
+            avoidLabelOverlap: false,
+            label: { show: false },
+            labelLine: { show: false },
+            data,
+          },
+        ],
+        graphic: {
+          type: 'text',
+          left: 'center',
+          top: '34%',
+          style: {
+            text: '¥' + totalExp.toFixed(2),
+            fill: '#111827',
+            fontSize: 15,
+            fontWeight: 700,
+            textAlign: 'center',
+          },
+        },
+      }
+    })
+
+    // ECharts：每日收支趋势（支出红柱 + 收入绿柱 + 结余折线，月内 1~31 日刻度）
+    const trendOption = computed(() => {
+      const bars = dailyBars.value
+      if (!bars.length) return null
+      const days = bars.map((b) => b.day)
+      return {
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: (items) => {
+            if (!items || !items.length) return ''
+            const d = items[0].dataIndex
+            const b = bars[d] || {}
+            return '第 ' + (d + 1) + ' 天<br/>支出：¥' + (Number(b.expense) || 0).toFixed(2) +
+              '<br/>收入：¥' + (Number(b.income) || 0).toFixed(2) +
+              '<br/>结余：¥' + (((Number(b.income) || 0) - (Number(b.expense) || 0)).toFixed(2))
+          },
+        },
+        legend: { data: ['支出', '收入', '结余'], top: 0, textStyle: { fontSize: 11, color: '#6B7280' } },
+        grid: { left: 42, right: 14, top: 30, bottom: 26 },
+        xAxis: {
+          type: 'category',
+          data: days,
+          axisLabel: { fontSize: 10, color: '#9CA3AF', interval: Math.max(0, Math.floor(days.length / 8) - 1) },
+          axisLine: { lineStyle: { color: '#EAEDF2' } },
+        },
+        yAxis: {
+          type: 'value',
+          splitLine: { lineStyle: { color: '#F0F2F5' } },
+          axisLabel: { fontSize: 10, color: '#9CA3AF' },
+        },
+        series: [
+          { name: '支出', type: 'bar', data: bars.map((b) => b.expense), itemStyle: { color: '#EF4444', borderRadius: [2, 2, 0, 0] }, barGap: '20%' },
+          { name: '收入', type: 'bar', data: bars.map((b) => b.income), itemStyle: { color: '#10B981', borderRadius: [2, 2, 0, 0] } },
+          { name: '结余', type: 'line', data: bars.map((b) => Number((b.income - b.expense).toFixed(2))), smooth: true, lineStyle: { width: 2, color: '#3B82F6' }, itemStyle: { color: '#3B82F6' }, symbol: 'circle', symbolSize: 5 },
+        ],
+      }
+    })
+
+    // 预算进度概览
+    const budgetOverview = computed(() => {
+      const list = []
+      const totalB = store.activeBudgets.find((b) => b.category_id == null && b.period_month === month)
+      if (totalB) {
+        const used = store.usedForBudget(month, null)
+        const pct = totalB.amount > 0 ? Math.min(100, Math.round((used / totalB.amount) * 100)) : 0
+        list.push({
+          id: totalB.id, label: '总预算', amount: totalB.amount, used, pct,
+          pctClass: pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok',
+          barColor: pct >= 100 ? '#EF4444' : pct >= 80 ? '#F59E0B' : '#2563EB',
+        })
+      }
+      for (const b of store.activeBudgets.filter((x) => x.category_id != null && x.period_month === month)) {
+        const c = store.activeCategories.find((x) => x.id === b.category_id)
+        const used = store.usedForBudget(month, b.category_id)
+        const pct = b.amount > 0 ? Math.min(100, Math.round((used / b.amount) * 100)) : 0
+        list.push({
+          id: b.id, label: c ? c.name : '分类', amount: b.amount, used, pct,
+          pctClass: pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok',
+          barColor: pct >= 100 ? '#EF4444' : pct >= 80 ? '#F59E0B' : '#2563EB',
+        })
+      }
+      return list
+    })
+
+    // 最近流水（同一天内按发生时间倒序）
+    const recent = computed(() => sortDescByOccurredAt(store.activeTransactions).slice(0, 10))
+    const recentGrouped = computed(() => {
+      const map = {}
+      for (const t of recent.value) {
+        const day = dayKey(t.occurred_at)
+        if (!map[day]) map[day] = { date: day, items: [], net: 0 }
+        map[day].items.push(t)
+        if (t.type === 'income') map[day].net += t.amount
+        else if (t.type === 'expense') map[day].net -= t.amount
+      }
+      const out = Object.values(map).sort((a, b) => b.date.localeCompare(a.date))
+      for (const g of out) {
+        const d = new Date(g.date + 'T00:00:00')
+        const today = todayStr()
+        const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+        if (g.date === today) g.label = '今天'
+        else if (g.date === yesterday) g.label = '昨天'
+        else g.label = (d.getMonth() + 1) + '月' + d.getDate() + '日'
+      }
+      return out
+    })
+
+    function catName(id) {
+      const c = store.activeCategories.find((x) => x.id === id)
+      return c ? c.name : (id ? '未知' : '转账')
+    }
+    function catIcon(id) {
+      const c = store.activeCategories.find((x) => x.id === id)
+      return c ? c.icon : '⇄'
+    }
+    function catColor(id) {
+      const c = store.activeCategories.find((x) => x.id === id)
+      return c ? c.color : '#2563EB'
+    }
+    function nameOf(id) {
+      if (!id) return ''
+      const a = store.activeAccounts.find((x) => x.id === id)
+      return a ? a.name : ''
+    }
+    function fmt(v) {
+      const n = Number(v)
+      if (isNaN(n)) return '0.00'
+      return n.toFixed(2)
+    }
+
+    // 编辑：统一走主壳的 TransactionEditModal（store.editingTransaction）
+    const showAll = ref(false)
+    function toggleShowAll() {
+      emit('view-all')
+    }
+    function editTx(t) {
+      store.openEditTransaction(t)
+    }
+
+    return {
+      CIRC, summary, totalBalance,
+      expenseColor, incomeColor,
+      donutSegments, dailyBars, barW, barY, barH,
+      donutOption, trendOption,
+      budgetOverview,
+      recent, recentGrouped,
+      catName, catIcon, catColor, nameOf, fmt, displayTime,
+      showAll, toggleShowAll,
+      editTx,
+    }
+  },
+}
+</script>
+
+<style scoped>
+.page { display: flex; flex-direction: column; background: #F7F8FA; padding-bottom: 90px; }
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  padding: 12px 16px;
+}
+.sum-card {
+  background: #FFFFFF;
+  border: 1px solid #EAEDF2;
+  border-radius: 12px;
+  padding: 14px;
+  display: flex; flex-direction: column; gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+@media (min-width: 768px) {
+  .summary-grid {
+    grid-template-columns: repeat(4, 1fr);
+    grid-auto-rows: minmax(84px, auto);
+    padding: 16px 24px;
+  }
+  .sum-card { padding: 16px 18px; min-width: 0; }
+  .sum-value { font-size: 22px; }
+  .chart-card { margin: 0 24px 12px; }
+  .section { padding: 0 24px; }
+}
+.sum-card {
+  background: #FFFFFF;
+  border: 1px solid #EAEDF2;
+  border-radius: 12px;
+  padding: 14px;
+  display: flex; flex-direction: column; gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.sum-label { font-size: 11px; color: #6B7280; font-weight: 500; }
+.sum-value {
+  display: block;
+  font-size: 20px; font-weight: 700; color: #111827;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.2;
+  min-height: 24px;
+}
+.sum-value.income { color: #10B981; }
+.sum-value.expense { color: #EF4444; }
+.sum-value.negative { color: #EF4444; }
+
+.chart-card {
+  background: #FFFFFF;
+  border: 1px solid #EAEDF2;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 0 16px 12px;
+}
+.chart-title { font-size: 13px; font-weight: 700; color: #111827; margin-bottom: 10px; display: block; }
+
+/* 环形图 */
+.chart-body { display: flex; gap: 14px; }
+.donut-wrap { flex-shrink: 0; }
+.donut-svg { width: 120px; height: 120px; }
+.donut-center-label { font-size: 11px; fill: #9CA3AF; }
+.donut-center-value { font-size: 14px; font-weight: 700; fill: #111827; font-variant-numeric: tabular-nums; }
+.donut-empty {
+  width: 120px; height: 120px;
+  display: flex; align-items: center; justify-content: center;
+  color: #D1D5DB; font-size: 12px;
+}
+.donut-legend { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.legend-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.legend-name { color: #374151; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend-pct { color: #9CA3AF; width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+.legend-amt { color: #111827; font-weight: 600; width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 柱状图 */
+.bar-wrap { }
+.bar-svg { width: 100%; height: 120px; display: block; }
+.bar-xlabel { font-size: 8px; fill: #9CA3AF; }
+.bar-empty { text-align: center; padding: 30px; color: #9CA3AF; font-size: 13px; }
+.bar-legend { display: flex; gap: 14px; margin-top: 8px; }
+.bar-legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #6B7280; }
+.bar-legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+
+/* 预算进度 */
+.budget-list { display: flex; flex-direction: column; gap: 10px; }
+.budget-row { }
+.budget-row-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 5px;
+}
+.budget-name { font-size: 13px; color: #374151; font-weight: 500; }
+.budget-pct { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.budget-pct.ok { color: #2563EB; }
+.budget-pct.warn { color: #F59E0B; }
+.budget-pct.over { color: #EF4444; }
+.budget-bar {
+  height: 8px;
+  background: #F7F8FA;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 5px;
+}
+.budget-bar-fill { height: 100%; border-radius: 4px; transition: width 0.3s; }
+.budget-row-nums {
+  display: flex; justify-content: space-between;
+  font-size: 11px; color: #6B7280;
+  font-variant-numeric: tabular-nums;
+}
+.budget-row-nums .over { color: #EF4444; font-weight: 600; }
+
+/* 最近流水 */
+.section { margin-top: 4px; padding: 0 16px; }
+.section-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 0;
+}
+.section-title { font-size: 14px; font-weight: 700; color: #111827; }
+.section-more {
+  font-size: 12px; color: #2563EB; cursor: pointer;
+  padding: 4px 8px;
+}
+.tx-list { }
+.tx-empty { text-align: center; padding: 30px 0; color: #9CA3AF; font-size: 13px; }
+.tx-day { margin-bottom: 12px; }
+.tx-day-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 0;
+}
+.tx-day-label { font-size: 11px; color: #9CA3AF; font-weight: 500; }
+.tx-day-net { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tx-day-net.income { color: #10B981; }
+.tx-day-net.expense { color: #EF4444; }
+.tx-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px;
+  background: #FFFFFF;
+  border: 1px solid #EAEDF2;
+  border-radius: 10px;
+  margin-bottom: 5px;
+  cursor: pointer;
+}
+.tx-item:active { background: #F7F8FA; }
+.tx-icon {
+  width: 34px; height: 34px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.tx-info { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tx-cat { font-size: 13px; color: #111827; font-weight: 500; }
+.tx-note { font-size: 11px; color: #9CA3AF; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-right { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.tx-amount { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tx-amount.income { color: #10B981; }
+.tx-amount.expense { color: #EF4444; }
+.tx-amount.transfer { color: #2563EB; }
+.tx-time { font-size: 10px; color: #9CA3AF; font-variant-numeric: tabular-nums; }
+.tx-account { font-size: 10px; color: #9CA3AF; }
+
+.edit-backdrop {
+  position: fixed; inset: 0; z-index: 400;
+  background: rgba(17,24,39,0.35);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.edit-sheet {
+  width: 100%; max-width: 420px;
+  background: #FFFFFF;
+  border-radius: 16px 16px 0 0;
+  padding: 16px;
+}
+.edit-title { font-size: 15px; font-weight: 700; color: #111827; margin-bottom: 12px; }
+.edit-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 0;
+}
+.edit-label { font-size: 13px; color: #6B7280; width: 40px; flex-shrink: 0; }
+.edit-input { flex: 1; font-size: 13px; color: #111827; }
+.edit-actions { display: flex; gap: 10px; margin-top: 14px; }
+.edit-del {
+  flex: 1; padding: 10px; text-align: center;
+  background: #FEF2F2; color: #EF4444;
+  font-size: 13px; font-weight: 600;
+  border-radius: 8px; cursor: pointer;
+}
+.edit-save {
+  flex: 1; padding: 10px; text-align: center;
+  background: #2563EB; color: #FFFFFF;
+  font-size: 13px; font-weight: 600;
+  border-radius: 8px; cursor: pointer;
+}
+</style>

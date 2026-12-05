@@ -59,7 +59,6 @@
 <script>
 import { ref, reactive, computed } from 'vue'
 import { useLedgerStore } from '../store/ledger.js'
-import { kvGet, kvSet } from '../utils/storage.js'
 
 const LS_KEY = 'xzb_account_types'
 const DEFAULT_TYPES = [
@@ -72,7 +71,7 @@ const DEFAULT_TYPES = [
 
 function loadTypes() {
   try {
-    const raw = kvGet(LS_KEY)
+    const raw = localStorage.getItem(LS_KEY)
     if (raw) {
       const arr = JSON.parse(raw)
       if (Array.isArray(arr) && arr.length > 0) return arr
@@ -83,7 +82,7 @@ function loadTypes() {
   return DEFAULT_TYPES.slice()
 }
 function saveTypes(list) {
-  try { kvSet(LS_KEY, JSON.stringify(list)) } catch (e) {}
+  try { localStorage.setItem(LS_KEY, JSON.stringify(list)) } catch (e) {}
 }
 
 export default {

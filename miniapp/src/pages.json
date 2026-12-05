@@ -1,0 +1,44 @@
+{
+  "pages": [
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationBarTitleText": "小账本",
+        "navigationStyle": "custom"
+      }
+    }
+  ],
+  "subPackages": [
+    {
+      "root": "pages-tools",
+      "pages": [
+        {
+          "path": "local-backup",
+          "style": {
+            "navigationBarTitleText": "数据备份",
+            "navigationBarBackgroundColor": "#FFFFFF"
+          }
+        },
+        {
+          "path": "xlsx-import",
+          "style": {
+            "navigationBarTitleText": "XLSX 账单导入",
+            "navigationBarBackgroundColor": "#FFFFFF"
+          }
+        }
+      ]
+    }
+  ],
+  "preloadRule": {
+    "pages/mine/index": {
+      "network": "all",
+      "packages": ["pages-tools"]
+    }
+  },
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "小账本",
+    "navigationBarBackgroundColor": "#FFFFFF",
+    "backgroundColor": "#F8F9FB"
+  }
+}

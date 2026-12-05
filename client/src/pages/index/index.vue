@@ -261,7 +261,6 @@ import BillImportModal from '../../components/bill-import-modal.vue'
 import { readConflicts, runSync, resolveConflict, scheduleSync, onOnlineSync, onSyncStateChange, isSyncing as __isSyncingNow, lastSyncFailed, lastSyncFailReason, getPendingMerge } from '../../services/syncEngine.js'
 import { initTelemetry, pingOnAuthChange } from '../../services/telemetry.js'
 import { onLedgerDirty } from '../../store/ledger.js'
-import { getWindowWidth } from '../../utils/compat.js'
 
 const BREAKPOINT = 768
 
@@ -282,9 +281,7 @@ export default {
     // Phase 4A-2：匿名游客设备静默上报（启动时立即 ping 一次，绝不阻塞渲染）
     try { initTelemetry() } catch (e) { /* 静默 */ }
 
-    // 统一走 compat.getWindowWidth：H5=window.innerWidth，小程序=uni.getWindowInfo/getSystemInfoSync
-    // 小程序端视口宽度一般 < 768 -> mobile 布局（底部 TabBar），符合 SPEC 5.4
-    const isDesktop = ref(getWindowWidth() >= BREAKPOINT)
+    const isDesktop = ref(typeof window !== 'undefined' ? window.innerWidth >= BREAKPOINT : true)
     const active = ref('overview')
     const reportsSubTab = ref('report') // 'report' | 'budget'
     const drawerOpen = ref(false)
@@ -446,13 +443,11 @@ export default {
       if (!isDesktop.value) active.value = 'overview'
     }
 
-    // #ifdef H5
     if (typeof window !== 'undefined' && window.addEventListener) {
       window.addEventListener('resize', () => {
         isDesktop.value = window.innerWidth >= BREAKPOINT
       })
     }
-    // #endif
 
 
     // ---- 同步引擎接线（所有声明之后）----
@@ -475,11 +470,9 @@ export default {
       }
     })
     // 网络恢复 -> 立即同步
-    // #ifdef H5
     if (typeof window !== 'undefined' && window.addEventListener) {
       window.addEventListener('online', () => onOnlineSync(auth, store, currentUserId()))
     }
-    // #endif
     // 启动时：已登录则触发一次静默同步
     auth.initAuth().then(() => {
       refreshSyncState()

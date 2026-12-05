@@ -43,7 +43,6 @@ import { ref } from 'vue'
 import { useLedgerStore } from '../store/ledger.js'
 import { useAuthStore } from '../store/auth.js'
 import { db } from '../db/index.js'
-import { kvRemove } from '../utils/storage.js'
 import * as XLSX from 'xlsx'
 
 const TABLES = ['ledgers', 'accounts', 'categories', 'transactions', 'budgets', 'account_types']
@@ -71,7 +70,6 @@ export default {
       for (const t of TABLES) {
         try { data[t] = await db.listAll(t) } catch (e) { data[t] = [] }
       }
-      // #ifdef H5
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -82,11 +80,6 @@ export default {
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
       uni.showToast({ title: '已导出 JSON 备份', icon: 'success' })
-      // #endif
-      // #ifdef MP-WEIXIN
-      // 小程序端 5A 占位：JSON 备份暂不可用（Phase 5B 用 wx 文件选择器/分享补齐）
-      uni.showToast({ title: '小程序端备份即将支持', icon: 'none' })
-      // #endif
     }
 
     // 2) 导出当前账本表格（.xlsx，未删除流水，中文易读列）
@@ -113,19 +106,12 @@ export default {
       const ws = XLSX.utils.json_to_sheet(rows)
       const wb = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(wb, ws, ledgerName)
-      // #ifdef H5
       XLSX.writeFile(wb, ledgerName + '_流水_' + tsNow() + '.xlsx')
       uni.showToast({ title: '已导出账本表格（' + rows.length + ' 行）', icon: 'success' })
-      // #endif
-      // #ifdef MP-WEIXIN
-      // 小程序端 5A 占位：XLSX 导出暂不可用（Phase 5B 用 wx 文件写入补齐）
-      uni.showToast({ title: '小程序端表格导出即将支持', icon: 'none' })
-      // #endif
     }
 
     // 动态拉起 .json 文件选择器（禁模板 <input type=file>）
     function triggerImport() {
-      // #ifdef H5
       const el = document.createElement('input')
       el.type = 'file'
       el.accept = '.json,application/json'
@@ -137,11 +123,6 @@ export default {
       }, { once: true })
       document.body.appendChild(el)
       el.click()
-      // #endif
-      // #ifdef MP-WEIXIN
-      // 小程序端 5A 占位：JSON 导入暂不可用（Phase 5B 用 wx.chooseMessageFile 补齐）
-      uni.showToast({ title: '小程序端导入即将支持', icon: 'none' })
-      // #endif
     }
 
     function readBackup(f) {
@@ -199,8 +180,8 @@ export default {
         try {
           const uid = auth && auth.user && auth.user.id ? String(auth.user.id) : null
           if (uid) {
-            kvRemove('xzb_sync_cursor_' + uid)
-            kvRemove('xzb_sync_conflicts_' + uid)
+            localStorage.removeItem('xzb_sync_cursor_' + uid)
+            localStorage.removeItem('xzb_sync_conflicts_' + uid)
           }
         } catch (e) {}
       } else {
