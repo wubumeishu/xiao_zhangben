@@ -198,9 +198,10 @@
 </template>
 
 <script>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
 import { todayLocalDate, nowLocalTime, composeOccurredAt } from '../../utils/datetime.js'
+import { getNavBarMetrics } from '../../utils/compat.js'
 
 export default {
   name: 'AddPage',
@@ -216,6 +217,10 @@ export default {
       uni.navigateBack()
     }
     const store = useLedgerStore()
+    // 独立路由页：确保 store + db 初始化（路由页不继承主壳 init）
+    onMounted(() => {
+      if (!props.inDrawer) store.init().catch(() => {})
+    })
 
     const typeOptions = [
       { key: 'expense', label: '支出', color: '#EF4444' },
@@ -393,6 +398,12 @@ export default {
   background: #F7F8FA;
   font-variant-numeric: tabular-nums;
 }
+/* 独立路由页：100vh 三段式（固定顶栏 + 中间滚动 + 固定键盘） */
+.add-page.is-route {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
 .add-page.fullscreen { min-height: calc(100vh - 44px); }
 
 .type-seg {
@@ -400,6 +411,7 @@ export default {
   padding: 14px 16px 10px;
   background: #FFFFFF;
   border-bottom: 1px solid #EAEDF2;
+  flex-shrink: 0;
 }
 .type-seg-item {
   flex: 1; text-align: center;
