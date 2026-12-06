@@ -3,7 +3,7 @@
      导入走 wx.chooseMessageFile 选聊天里的 .json 备份；
      表格导出：主包不引 xlsx（2MB 红线），导出 CSV（Excel/WPS 可直接打开）。 -->
 <template>
-  <view class="backup-card">
+  <view class="backup-card" :class="themeStore.themeClass">
     <text class="backup-title">数据备份</text>
     <text class="backup-desc">导出全部数据为 JSON（经微信转发），换设备时从聊天里导入恢复</text>
 
@@ -42,6 +42,7 @@
 <script>
 import { ref, onMounted } from 'vue'
 import { useLedgerStore } from '../store/ledger.js'
+import { useThemeStore } from '../store/theme.js'
 import { useAuthStore } from '../store/auth.js'
 import { db } from '../db/index.js'
 import { kvRemove } from '../utils/storage.js'
@@ -58,6 +59,7 @@ export default {
   setup() {
     const store = useLedgerStore()
     const auth = useAuthStore()
+    const themeStore = useThemeStore()
     const pending = ref(null)
     const importMode = ref('incremental')
 
@@ -292,40 +294,41 @@ export default {
       pending, importMode, TABLES,
       exportJson, exportCsv, triggerImport, confirmImport,
       fmtTime,
+      themeStore,
     }
   },
 }
 </script>
 
 <style scoped>
-.backup-card { background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 12px; padding: 14px; margin: 0 16px 12px; }
-.backup-title { display: block; font-size: 14px; font-weight: 700; color: #111827; margin-bottom: 4px; }
-.backup-desc { display: block; font-size: 12px; color: #9CA3AF; margin-bottom: 12px; line-height: 1.5; }
+.backup-card { background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-card); box-shadow: var(--xzb-shadow-card); padding: 14px; margin: 0 16px 12px; }
+.backup-title { display: block; font-size: 14px; font-weight: 700; color: var(--xzb-text-primary); margin-bottom: 4px; }
+.backup-desc { display: block; font-size: 12px; color: var(--xzb-text-muted); margin-bottom: 12px; line-height: 1.5; }
 .backup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.backup-btn { flex: 1; min-width: 90px; padding: 10px; text-align: center; background: #2563EB; color: #FFFFFF; font-size: 12px; font-weight: 600; border-radius: 8px; }
-.backup-btn:active { background: #1D4ED8; }
-.backup-btn-xlsx { background: #10B981; }
-.backup-btn-xlsx:active { background: #059669; }
-.backup-btn-import { background: #F7F8FA; color: #374151; border: 1px solid #EAEDF2; }
-.backup-btn-import:active { background: #EAEDF2; }
+.backup-btn { flex: 1; min-width: 90px; padding: 10px; text-align: center; background: var(--xzb-primary); color: var(--xzb-primary-text); font-size: 12px; font-weight: 600; border-radius: var(--xzb-radius-btn); }
+.backup-btn:active { filter: brightness(0.92); }
+.backup-btn-xlsx { background: var(--xzb-income-card-text, #10B981); }
+.backup-btn-xlsx:active { filter: brightness(0.92); }
+.backup-btn-import { background: var(--xzb-bg-subtle); color: var(--xzb-text-primary); border: 1px solid var(--xzb-border); }
+.backup-btn-import:active { background: var(--xzb-border); }
 
-.backup-summary { margin-top: 14px; padding-top: 12px; border-top: 1px solid #F0F2F5; }
-.backup-summary-title { display: block; font-size: 12px; font-weight: 700; color: #111827; margin-bottom: 8px; }
+.backup-summary { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--xzb-bg-subtle); }
+.backup-summary-title { display: block; font-size: 12px; font-weight: 700; color: var(--xzb-text-primary); margin-bottom: 8px; }
 .backup-summary-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
-.bss-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #F7F8FA; border-radius: 6px; padding: 6px 8px; }
-.bss-k { font-size: 11px; color: #9CA3AF; }
-.bss-v { font-size: 12px; color: #374151; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bss-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: var(--xzb-bg-subtle); border-radius: 6px; padding: 6px 8px; }
+.bss-k { font-size: 11px; color: var(--xzb-text-muted); }
+.bss-v { font-size: 12px; color: var(--xzb-text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-.backup-mode-title { display: block; font-size: 12px; font-weight: 700; color: #111827; margin-bottom: 8px; }
-.backup-opt { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid #EAEDF2; border-radius: 8px; margin-bottom: 8px; }
-.backup-opt.is-on { border-color: #2563EB; background: #F5F9FF; }
-.bcb { width: 16px; height: 16px; flex-shrink: 0; border: 1.5px solid #CBD5E1; border-radius: 4px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #FFFFFF; }
-.bcb.is-on { background: #2563EB; border-color: #2563EB; }
-.backup-opt-label { font-size: 13px; font-weight: 600; color: #111827; }
-.backup-opt-desc { font-size: 11px; color: #9CA3AF; margin-left: auto; }
+.backup-mode-title { display: block; font-size: 12px; font-weight: 700; color: var(--xzb-text-primary); margin-bottom: 8px; }
+.backup-opt { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-btn); margin-bottom: 8px; }
+.backup-opt.is-on { border-color: var(--xzb-primary); background: var(--xzb-primary-bg); }
+.bcb { width: 16px; height: 16px; flex-shrink: 0; border: 1.5px solid var(--xzb-border); border-radius: 4px; background: var(--xzb-bg-card); display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--xzb-primary-text); }
+.bcb.is-on { background: var(--xzb-primary); border-color: var(--xzb-primary); }
+.backup-opt-label { font-size: 13px; font-weight: 600; color: var(--xzb-text-primary); }
+.backup-opt-desc { font-size: 11px; color: var(--xzb-text-muted); margin-left: auto; }
 
-.backup-import-btn { padding: 11px; text-align: center; background: #2563EB; color: #FFFFFF; font-size: 13px; font-weight: 700; border-radius: 8px; }
-.backup-import-btn:active { background: #1D4ED8; }
-.backup-import-btn.is-danger { background: #DC2626; }
-.backup-import-btn.is-danger:active { background: #B91C1C; }
+.backup-import-btn { padding: 11px; text-align: center; background: var(--xzb-primary); color: var(--xzb-primary-text); font-size: 13px; font-weight: 700; border-radius: var(--xzb-radius-btn); }
+.backup-import-btn:active { filter: brightness(0.92); }
+.backup-import-btn.is-danger { background: var(--xzb-expense-card-text, #DC2626); }
+.backup-import-btn.is-danger:active { filter: brightness(0.92); }
 </style>

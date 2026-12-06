@@ -1,6 +1,6 @@
 <!-- 工具分包：XLSX 账单导入（主包零 xlsx 依赖，按需加载本分包才引 SheetJS，保主包 < 2MB） -->
 <template>
-  <view class="page">
+  <view class="page" :class="themeStore.themeClass">
     <text class="page-title">账单表格导入</text>
     <text class="page-sub">从微信聊天里选择 .csv 账单文件（支付宝/银行 App 内可一键导出 CSV）</text>
 
@@ -21,12 +21,14 @@
 <script>
 import { ref } from 'vue'
 import { useLedgerStore } from '../store/ledger.js'
+import { useThemeStore } from '../store/theme.js'
 import { parseAlipayCsv } from '../utils/alipayParser.js'
 
 export default {
   name: 'XlsxImport',
   setup() {
     const store = useLedgerStore()
+    const themeStore = useThemeStore()
     const parsing = ref(false)
     const error = ref('')
     const summaryText = ref('')
@@ -87,21 +89,21 @@ export default {
       }
     }
 
-    return { parsing, error, summaryText, pickFile }
+    return { parsing, error, summaryText, pickFile, themeStore }
   },
 }
 </script>
 
 <style scoped>
-.page { padding: 16px; background: #F7F8FA; min-height: 100vh; }
-.page-title { display: block; font-size: 18px; font-weight: 700; color: #111827; margin-bottom: 4px; }
-.page-sub { display: block; font-size: 12px; color: #9CA3AF; margin-bottom: 12px; }
-.card { background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 12px; padding: 14px; }
-.pick-btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 14px; background: #2563EB; color: #fff; border-radius: 10px; font-size: 14px; font-weight: 600; }
-.pick-btn:active { background: #1D4ED8; }
+.page { padding: 16px; background: var(--xzb-bg-page); min-height: 100vh; }
+.page-title { display: block; font-size: 18px; font-weight: 700; color: var(--xzb-text-primary); margin-bottom: 4px; }
+.page-sub { display: block; font-size: 12px; color: var(--xzb-text-muted); margin-bottom: 12px; }
+.card { background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-card); box-shadow: var(--xzb-shadow-card); padding: 14px; }
+.pick-btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 14px; background: var(--xzb-primary); color: var(--xzb-primary-text); border-radius: var(--xzb-radius-card); font-size: 14px; font-weight: 600; }
+.pick-btn:active { filter: brightness(0.92); }
 .pick-btn-plus { font-size: 18px; }
-.hint { font-size: 11px; color: #9CA3AF; margin-top: 10px; line-height: 1.5; }
-.spin { font-size: 13px; color: #2563EB; margin-top: 10px; }
-.err { font-size: 12px; color: #EF4444; background: #FEF2F2; padding: 8px 10px; border-radius: 8px; margin-top: 10px; }
-.ok { font-size: 12px; color: #10B981; background: #ECFDF5; padding: 8px 10px; border-radius: 8px; margin-top: 10px; }
+.hint { font-size: 11px; color: var(--xzb-text-muted); margin-top: 10px; line-height: 1.5; }
+.spin { font-size: 13px; color: var(--xzb-primary); margin-top: 10px; }
+.err { font-size: 12px; color: var(--xzb-expense-card-text, #EF4444); background: var(--xzb-expense-card-bg); padding: 8px 10px; border-radius: var(--xzb-radius-btn); margin-top: 10px; }
+.ok { font-size: 12px; color: var(--xzb-income-card-text, #10B981); background: var(--xzb-income-card-bg); padding: 8px 10px; border-radius: var(--xzb-radius-btn); margin-top: 10px; }
 </style>

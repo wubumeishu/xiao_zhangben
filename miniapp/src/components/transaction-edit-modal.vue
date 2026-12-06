@@ -278,17 +278,17 @@ export default {
 .is-desktop .te-backdrop { align-items: center; }
 .te-sheet {
   width: 100%; max-width: 420px;
-  background: #FFFFFF;
+  background: var(--xzb-bg-card);
   border-radius: 16px 16px 0 0;
   padding: 16px;
   max-height: 80vh; overflow-y: auto;
 }
 .is-desktop .te-sheet { border-radius: 14px; }
 .te-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.te-title { font-size: 15px; font-weight: 700; color: #111827; }
+.te-title { font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); }
 .te-close {
   width: 28px; height: 28px; border-radius: 8px;
-  background: #F7F8FA; color: #6B7280;
+  background: var(--xzb-bg-page); color: var(--xzb-text-secondary);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; font-size: 12px;
 }
@@ -297,29 +297,29 @@ export default {
   flex: 1; text-align: center;
   padding: 8px 0; border-radius: 8px;
   font-size: 14px; font-weight: 600;
-  cursor: pointer; background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  cursor: pointer; background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
 }
 .te-field {
   display: flex; align-items: center; gap: 10px;
   padding: 8px 0;
 }
-.te-label { font-size: 13px; color: #6B7280; width: 64px; flex-shrink: 0; }
+.te-label { font-size: 13px; color: var(--xzb-text-secondary); width: 64px; flex-shrink: 0; }
 .te-input {
-  flex: 1; font-size: 14px; color: #111827;
-  background: #F7F8FA; border: 1px solid #EAEDF2;
+  flex: 1; font-size: 14px; color: var(--xzb-text-primary);
+  background: var(--xzb-bg-page); border: 1px solid var(--xzb-border);
   border-radius: 8px; padding: 8px 10px;
 }
 .te-input.amount { font-size: 16px; font-weight: 700; text-align: right; }
 .te-pick {
   flex: 1;
   display: flex; align-items: center; justify-content: space-between;
-  background: #F7F8FA; border: 1px solid #EAEDF2;
+  background: var(--xzb-bg-page); border: 1px solid var(--xzb-border);
   border-radius: 8px; padding: 8px 10px;
-  font-size: 13px; color: #111827; cursor: pointer;
+  font-size: 13px; color: var(--xzb-text-primary); cursor: pointer;
 }
-.te-pick .is-placeholder { color: #9CA3AF; }
-.te-pick-arrow { font-size: 10px; color: #9CA3AF; }
+.te-pick .is-placeholder { color: var(--xzb-text-muted); }
+.te-pick-arrow { font-size: 10px; color: var(--xzb-text-muted); }
 .te-dt { display: flex; gap: 8px; padding: 8px 0; }
 .te-dt .te-pick.half { flex: 1; }
 .te-sync {
@@ -331,13 +331,13 @@ export default {
 .te-actions { display: flex; gap: 10px; margin-top: 14px; }
 .te-del {
   flex: 1; padding: 11px; text-align: center;
-  background: #FEF2F2; color: #EF4444;
+  background: var(--xzb-expense-card-bg); color: var(--xzb-expense-card-text, #EF4444);
   font-size: 13px; font-weight: 600; border-radius: 8px; cursor: pointer;
 }
 .te-save {
   flex: 2; padding: 11px; text-align: center;
-  background: #2563EB; color: #FFFFFF;
+  background: var(--xzb-primary); color: var(--xzb-bg-card);
   font-size: 13px; font-weight: 700; border-radius: 8px; cursor: pointer;
 }
-.te-save:active { background: #1D4ED8; }
+.te-save:active { background: var(--xzb-primary-text); }
 </style>

@@ -269,7 +269,7 @@ export default {
 <style scoped>
 .cm-sheet {
   width: 100%; max-width: 480px;
-  background: #FFFFFF;
+  background: var(--xzb-bg-card);
   border-radius: 14px;
   padding: 14px;
   max-height: 84vh;
@@ -277,15 +277,15 @@ export default {
   box-shadow: 0 8px 28px rgba(17,24,39,.12);
 }
 .cm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.cm-title { font-size: 15px; font-weight: 700; color: #111827; }
+.cm-title { font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); }
 .cm-close {
   width: 28px; height: 28px; border-radius: 8px;
-  background: #F7F8FA; color: #6B7280;
+  background: var(--xzb-bg-page); color: var(--xzb-text-secondary);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; font-size: 12px;
 }
-.cm-close:active { background: #EAEDF2; }
-.cm-empty { padding: 30px; text-align: center; color: #10B981; font-size: 13px; }
+.cm-close:active { background: var(--xzb-border); }
+.cm-empty { padding: 30px; text-align: center; color: var(--xzb-income-card-text, #10B981); font-size: 13px; }
 /* 批量处理栏（千条差异一键） */
 .cm-batch-bar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
@@ -300,14 +300,14 @@ export default {
 .cm-batch-bar .cm-btn.is-busy { opacity: 0.55; pointer-events: none; }
 .cm-list { display: flex; flex-direction: column; gap: 12px; }
 .cm-conflict {
-  border: 1px solid #EAEDF2;
+  border: 1px solid var(--xzb-border);
   border-radius: 12px;
   padding: 12px;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
 }
 .cm-conflict-head-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
-.cm-conflict-head { font-size: 13px; color: #111827; font-weight: 700; }
-.cm-conflict-subid { font-size: 11px; color: #9CA3AF; font-weight: 500; }
+.cm-conflict-head { font-size: 13px; color: var(--xzb-text-primary); font-weight: 700; }
+.cm-conflict-subid { font-size: 11px; color: var(--xzb-text-muted); font-weight: 500; }
 
 /* 对比区：PC 左右 / 手机上下 */
 .cm-cols { display: flex; flex-direction: column; gap: 10px; }
@@ -316,37 +316,37 @@ export default {
   .cm-col { flex: 1; }
 }
 .cm-col {
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 10px;
   padding: 10px;
   position: relative;
 }
-.cm-col-title { font-size: 12px; color: #2563EB; font-weight: 600; display: block; margin-bottom: 8px; }
+.cm-col-title { font-size: 12px; color: var(--xzb-primary); font-weight: 600; display: block; margin-bottom: 8px; }
 .cm-del-tag {
   position: absolute; top: 8px; right: 8px;
-  font-size: 10px; color: #EF4444; font-weight: 700;
-  background: #FEF2F2; border: 1px solid #FECACA;
+  font-size: 10px; color: var(--xzb-expense-card-text, #EF4444); font-weight: 700;
+  background: var(--xzb-expense-card-bg); border: 1px solid #FECACA;
   padding: 1px 6px; border-radius: 6px;
 }
 .cm-fields { display: flex; flex-direction: column; gap: 4px; }
 .cm-field {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 4px 8px; border-radius: 6px; background: #FFFFFF;
+  padding: 4px 8px; border-radius: 6px; background: var(--xzb-bg-card);
 }
 .cm-field.is-diff { background: #FEF9C3; }
-.cm-field-key { font-size: 11px; color: #6B7280; }
-.cm-field-val { font-size: 12px; color: #111827; font-weight: 500; font-variant-numeric: tabular-nums; }
+.cm-field-key { font-size: 11px; color: var(--xzb-text-secondary); }
+.cm-field-val { font-size: 12px; color: var(--xzb-text-primary); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* 三选一 */
 .cm-choice { display: flex; gap: 8px; margin-top: 10px; }
 .cm-btn {
   flex: 1; padding: 8px; text-align: center;
-  background: #2563EB; color: #fff;
+  background: var(--xzb-primary); color: #fff;
   font-size: 12px; font-weight: 600;
   border-radius: 8px; cursor: pointer;
 }
 .cm-btn:active { opacity: .85; }
-.cm-btn-cloud { background: #F7F8FA; color: #374151; border: 1px solid #EAEDF2; }
+.cm-btn-cloud { background: var(--xzb-bg-page); color: var(--xzb-text-primary); border: 1px solid var(--xzb-border); }
 .cm-btn-both { background: #F59E0B; color: #fff; }
 </style>

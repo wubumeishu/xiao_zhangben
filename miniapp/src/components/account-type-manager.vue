@@ -205,7 +205,7 @@ export default {
 /* 100% 对齐 category-manager.vue 视觉 */
 .atm-sheet {
   width: 100%; max-width: 420px;
-  background: #FFFFFF;
+  background: var(--xzb-bg-card);
   border-radius: 14px;
   padding: 14px;
   max-height: 80vh;
@@ -215,12 +215,12 @@ export default {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 12px;
 }
-.atm-title { font-size: 15px; font-weight: 700; color: #111827; }
+.atm-title { font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); }
 .atm-close {
   width: 28px; height: 28px;
   border-radius: 8px;
-  background: #F7F8FA;
-  color: #6B7280;
+  background: var(--xzb-bg-page);
+  color: var(--xzb-text-secondary);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   font-size: 12px;
@@ -232,34 +232,34 @@ export default {
   padding: 9px 10px;
   border-radius: 8px;
 }
-.atm-item.is-editing { background: #F7F8FA; }
+.atm-item.is-editing { background: var(--xzb-bg-page); }
 .atm-dot {
   width: 32px; height: 32px; border-radius: 8px;
   display: flex; align-items: center; justify-content: center;
   font-size: 15px;
   flex-shrink: 0;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
 }
-.atm-name { flex: 1; font-size: 13px; color: #111827; font-weight: 500; }
-.atm-usage { font-size: 11px; color: #9CA3AF; flex-shrink: 0; }
+.atm-name { flex: 1; font-size: 13px; color: var(--xzb-text-primary); font-weight: 500; }
+.atm-usage { font-size: 11px; color: var(--xzb-text-muted); flex-shrink: 0; }
 .atm-item-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .atm-act {
   width: 26px; height: 26px;
   border-radius: 6px;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   font-size: 11px;
-  color: #6B7280;
+  color: var(--xzb-text-secondary);
 }
-.atm-act:active { background: #EAEDF2; }
-.atm-act-del { background: #FEF2F2; }
+.atm-act:active { background: var(--xzb-border); }
+.atm-act-del { background: var(--xzb-expense-card-bg); }
 .atm-act-del:active { background: #FECACA; }
 .atm-act-ok {
   width: auto;
   padding: 0 12px;
-  background: #2563EB;
-  color: #FFFFFF;
+  background: var(--xzb-primary);
+  color: var(--xzb-bg-card);
   font-weight: 600;
 }
 
@@ -271,9 +271,9 @@ export default {
 .atm-edit-name {
   flex: 1;
   font-size: 13px;
-  color: #111827;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  color: var(--xzb-text-primary);
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 6px;
   padding: 6px 8px;
   outline: none;
@@ -281,9 +281,9 @@ export default {
 .atm-edit-icon {
   width: 48px;
   font-size: 13px;
-  color: #111827;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  color: var(--xzb-text-primary);
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 6px;
   padding: 6px 8px;
   text-align: center;
@@ -295,17 +295,17 @@ export default {
   margin-top: 10px;
   padding: 10px;
   text-align: center;
-  color: #2563EB;
+  color: var(--xzb-primary);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  border: 1px dashed #BFDBFE;
+  border: 1px dashed var(--xzb-ai-banner-border);
   border-radius: 10px;
 }
 .atm-create-form {
   margin-top: 10px;
   padding: 10px;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
   border-radius: 10px;
 }
 .atm-form-row {
@@ -315,9 +315,9 @@ export default {
 .atm-form-input {
   flex: 1;
   font-size: 13px;
-  color: #111827;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  color: var(--xzb-text-primary);
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 6px;
   padding: 7px 10px;
   outline: none;
@@ -325,9 +325,9 @@ export default {
 .atm-form-icon {
   width: 52px;
   font-size: 13px;
-  color: #111827;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  color: var(--xzb-text-primary);
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 6px;
   padding: 7px 8px;
   text-align: center;

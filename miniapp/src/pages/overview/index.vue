@@ -1,13 +1,13 @@
 <!-- 概览 / 手机明细首页：4 统计卡 + 分类占比环形图 + 每日趋势 + 预算进度 + 最近流水 -->
 <template>
-  <view class="page">
+  <view class="page" :class="themeStore.themeClass">
     <!-- 4 张统计卡片（PC 横排 4 列，手机 2 列） -->
     <view class="summary-grid">
-      <view class="sum-card">
+      <view class="sum-card expense-card">
         <text class="sum-label">本月支出</text>
         <view class="sum-value expense">¥{{ Number(summary.expense || 0).toFixed(2) }}</view>
       </view>
-      <view class="sum-card">
+      <view class="sum-card income-card">
         <text class="sum-label">本月收入</text>
         <view class="sum-value income">¥{{ Number(summary.income || 0).toFixed(2) }}</view>
       </view>
@@ -15,7 +15,7 @@
         <text class="sum-label">本月结余</text>
         <view class="sum-value" :class="{ income: summary.balance >= 0, expense: summary.balance < 0 }">{{ summary.balance < 0 ? '-' : '' }}¥{{ Number(Math.abs(summary.balance || 0)).toFixed(2) }}</view>
       </view>
-      <view class="sum-card">
+      <view class="sum-card net-card">
         <text class="sum-label">净资产</text>
         <view class="sum-value" :class="{ negative: totalBalance < 0 }">{{ totalBalance < 0 ? '-' : '' }}¥{{ Number(Math.abs(totalBalance || 0)).toFixed(2) }}</view>
       </view>
@@ -24,14 +24,14 @@
     <!-- 分类支出占比（ECharts 环形图：中心总额 + 悬浮占比 + >6 项归并「其他」） -->
     <view class="chart-card">
       <text class="chart-title">本月分类支出占比</text>
-      <EChartBox v-if="donutOption" :option="donutOption" height="240px" />
+      <EChartBox v-if="donutOption" :option="donutOption" :theme-tokens="themeStore.chartTokens" height="240px" />
       <view v-else class="donut-empty"><text>暂无支出数据</text></view>
     </view>
 
     <!-- 本月每日收支趋势（ECharts：支出红柱 + 收入绿柱 + 结余折线，月内 1~31 日刻度） -->
     <view class="chart-card">
       <text class="chart-title">本月每日收支趋势</text>
-      <EChartBox v-if="trendOption" :option="trendOption" height="260px" />
+      <EChartBox v-if="trendOption" :option="trendOption" :theme-tokens="themeStore.chartTokens" height="260px" />
       <view v-else class="bar-empty"><text>本月暂无流水</text></view>
     </view>
 
@@ -100,12 +100,11 @@
 <script>
 import { ref, computed } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { useThemeStore } from '../../store/theme.js'
 import { dayKey, monthKey, displayTime, sortDescByOccurredAt } from '../../utils/datetime.js'
 import EChartBox from '../../components/echart-box.vue'
 
 const CIRC = 2 * Math.PI * 48 // 环形周长（r=48）
-const expenseColor = '#EF4444'
-const incomeColor = '#10B981'
 
 export default {
   name: 'OverviewPage',
@@ -113,6 +112,10 @@ export default {
   emits: ['view-all'],
   setup(props, { emit }) {
     const store = useLedgerStore()
+    const themeStore = useThemeStore()
+    const tk = themeStore.chartTokens
+    const expenseColor = computed(() => tk.value.expenseColor)
+    const incomeColor = computed(() => tk.value.incomeColor)
 
     function todayStr() {
       const d = new Date()
@@ -213,9 +216,9 @@ export default {
       if (otherAmt > 0) data.push({ name: '其他', value: otherAmt, itemStyle: { color: '#9CA3AF' } })
       const totalExp = summary.value.expense || 0
       return {
-        color: ['#EF4444', '#F59E0B', '#3B82F6', '#10B981', '#8B5CF6', '#EC4899', '#9CA3AF'],
+        color: [tk.value.expenseColor, '#F59E0B', tk.value.balanceColor, tk.value.incomeColor, '#8B5CF6', '#EC4899', '#9CA3AF'],
         tooltip: { trigger: 'item', formatter: (p) => p.name + '：¥' + (Number(p.value) || 0).toFixed(2) + '（' + p.percent + '%）' },
-        legend: { bottom: 0, left: 'center', textStyle: { fontSize: 11, color: '#6B7280' } },
+        legend: { bottom: 0, left: 'center', textStyle: { fontSize: 11, color: tk.value.axisTextColor } },
         series: [
           {
             type: 'pie',
@@ -233,7 +236,7 @@ export default {
           top: '34%',
           style: {
             text: '¥' + totalExp.toFixed(2),
-            fill: '#111827',
+            fill: tk.value.tooltipText,
             fontSize: 15,
             fontWeight: 700,
             textAlign: 'center',
@@ -260,23 +263,39 @@ export default {
               '<br/>结余：¥' + (((Number(b.income) || 0) - (Number(b.expense) || 0)).toFixed(2))
           },
         },
-        legend: { data: ['支出', '收入', '结余'], top: 0, textStyle: { fontSize: 11, color: '#6B7280' } },
+        legend: { data: ['支出', '收入', '结余'], top: 0, textStyle: { fontSize: 11, color: tk.value.axisTextColor } },
         grid: { left: 42, right: 14, top: 30, bottom: 26 },
         xAxis: {
           type: 'category',
           data: days,
-          axisLabel: { fontSize: 10, color: '#9CA3AF', interval: Math.max(0, Math.floor(days.length / 8) - 1) },
-          axisLine: { lineStyle: { color: '#EAEDF2' } },
+          axisLabel: { fontSize: 10, color: tk.value.axisTextColor, interval: Math.max(0, Math.floor(days.length / 8) - 1) },
+          axisLine: { lineStyle: { color: tk.value.gridLineColor } },
         },
         yAxis: {
           type: 'value',
-          splitLine: { lineStyle: { color: '#F0F2F5' } },
-          axisLabel: { fontSize: 10, color: '#9CA3AF' },
+          splitLine: { lineStyle: { color: tk.value.gridLineColor } },
+          axisLabel: { fontSize: 10, color: tk.value.axisTextColor },
         },
         series: [
-          { name: '支出', type: 'bar', data: bars.map((b) => b.expense), itemStyle: { color: '#EF4444', borderRadius: [2, 2, 0, 0] }, barGap: '20%' },
-          { name: '收入', type: 'bar', data: bars.map((b) => b.income), itemStyle: { color: '#10B981', borderRadius: [2, 2, 0, 0] } },
-          { name: '结余', type: 'line', data: bars.map((b) => Number((b.income - b.expense).toFixed(2))), smooth: true, lineStyle: { width: 2, color: '#3B82F6' }, itemStyle: { color: '#3B82F6' }, symbol: 'circle', symbolSize: 5 },
+          { name: '支出', type: 'bar', data: bars.map((b) => b.expense), itemStyle: { color: tk.value.expenseColor, borderRadius: [2, 2, 0, 0] }, barGap: '20%' },
+          { name: '收入', type: 'bar', data: bars.map((b) => b.income), itemStyle: { color: tk.value.incomeColor, borderRadius: [2, 2, 0, 0] } },
+          {
+            name: '结余', type: 'line',
+            data: bars.map((b) => Number((b.income - b.expense).toFixed(2))),
+            smooth: tk.value.smooth,
+            lineStyle: { width: 2, color: tk.value.balanceColor, type: tk.value.smooth ? 'solid' : 'solid' },
+            itemStyle: { color: tk.value.balanceColor },
+            symbol: 'circle', symbolSize: 5,
+            areaStyle: tk.value.areaGradient ? {
+              color: {
+                type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+                colorStops: [
+                  { offset: 0, color: tk.value.areaStartColor },
+                  { offset: 1, color: tk.value.areaEndColor },
+                ],
+              },
+            } : undefined,
+          },
         ],
       }
     })
@@ -364,7 +383,7 @@ export default {
 
     return {
       CIRC, summary, totalBalance,
-      expenseColor, incomeColor,
+      themeStore, expenseColor, incomeColor,
       donutSegments, dailyBars, barW, barY, barH,
       donutOption, trendOption,
       budgetOverview,
@@ -378,7 +397,7 @@ export default {
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; background: #F7F8FA; padding-bottom: 90px; }
+.page { display: flex; flex-direction: column; background: var(--xzb-bg-page); padding-bottom: 90px; }
 
 .summary-grid {
   display: grid;
@@ -387,9 +406,10 @@ export default {
   padding: 12px 16px;
 }
 .sum-card {
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
-  border-radius: 12px;
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
+  border-radius: var(--xzb-radius-card);
+  box-shadow: var(--xzb-shadow-card);
   padding: 14px;
   display: flex; flex-direction: column; gap: 6px;
   min-width: 0;
@@ -406,36 +426,39 @@ export default {
   .chart-card { margin: 0 24px 12px; }
   .section { padding: 0 24px; }
 }
-.sum-card {
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
-  border-radius: 12px;
-  padding: 14px;
-  display: flex; flex-direction: column; gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-}
-.sum-label { font-size: 11px; color: #6B7280; font-weight: 500; }
+/* Phase 6A：指标卡主题化（纯白 = 平面白卡 + 细边框；简约 = 轻渐变卡 + 白字） */
+.sum-card.expense-card { background: var(--xzb-expense-card-bg); border-color: transparent; }
+.sum-card.expense-card .sum-label { color: var(--xzb-expense-card-sub); }
+.sum-card.expense-card .sum-value.expense { color: var(--xzb-expense-card-text); }
+.sum-card.income-card { background: var(--xzb-income-card-bg); border-color: transparent; }
+.sum-card.income-card .sum-label { color: var(--xzb-income-card-sub); }
+.sum-card.income-card .sum-value.income { color: var(--xzb-income-card-text); }
+.sum-card.net-card { background: var(--xzb-net-card-bg); border-color: transparent; }
+.sum-card.net-card .sum-label { color: var(--xzb-net-card-sub); }
+.sum-card.net-card .sum-value { color: var(--xzb-net-card-text); }
+.sum-card.net-card .sum-value.negative { color: var(--xzb-net-card-text); }
+.sum-label { font-size: 11px; color: var(--xzb-text-secondary); font-weight: 500; }
 .sum-value {
   display: block;
-  font-size: 20px; font-weight: 700; color: #111827;
+  font-size: 20px; font-weight: 700; color: var(--xzb-text-primary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   line-height: 1.2;
   min-height: 24px;
 }
-.sum-value.income { color: #10B981; }
-.sum-value.expense { color: #EF4444; }
-.sum-value.negative { color: #EF4444; }
+.sum-value.income { color: var(--xzb-income-card-text, #10B981); }
+.sum-value.expense { color: var(--xzb-expense-card-text, #EF4444); }
+.sum-value.negative { color: var(--xzb-expense-card-text, #EF4444); }
 
 .chart-card {
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
-  border-radius: 12px;
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
+  border-radius: var(--xzb-radius-card);
+  box-shadow: var(--xzb-shadow-card);
   padding: 14px;
   margin: 0 16px 12px;
 }
-.chart-title { font-size: 13px; font-weight: 700; color: #111827; margin-bottom: 10px; display: block; }
+.chart-title { font-size: 13px; font-weight: 700; color: var(--xzb-text-primary); margin-bottom: 10px; display: block; }
 
 /* 环形图 */
 .chart-body { display: flex; gap: 14px; }
@@ -471,14 +494,14 @@ export default {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 5px;
 }
-.budget-name { font-size: 13px; color: #374151; font-weight: 500; }
+.budget-name { font-size: 13px; color: var(--xzb-text-primary); font-weight: 500; }
 .budget-pct { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.budget-pct.ok { color: #2563EB; }
+.budget-pct.ok { color: var(--xzb-primary); }
 .budget-pct.warn { color: #F59E0B; }
 .budget-pct.over { color: #EF4444; }
 .budget-bar {
   height: 8px;
-  background: #F7F8FA;
+  background: var(--xzb-bg-subtle);
   border-radius: 4px;
   overflow: hidden;
   margin-bottom: 5px;
@@ -497,9 +520,9 @@ export default {
   display: flex; align-items: center; justify-content: space-between;
   padding: 8px 0;
 }
-.section-title { font-size: 14px; font-weight: 700; color: #111827; }
+.section-title { font-size: 14px; font-weight: 700; color: var(--xzb-text-primary); }
 .section-more {
-  font-size: 12px; color: #2563EB; cursor: pointer;
+  font-size: 12px; color: var(--xzb-primary); cursor: pointer;
   padding: 4px 8px;
 }
 .tx-list { }
@@ -511,18 +534,19 @@ export default {
 }
 .tx-day-label { font-size: 11px; color: #9CA3AF; font-weight: 500; }
 .tx-day-net { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tx-day-net.income { color: #10B981; }
-.tx-day-net.expense { color: #EF4444; }
+.tx-day-net.income { color: var(--xzb-income-card-text, #10B981); }
+.tx-day-net.expense { color: var(--xzb-expense-card-text, #EF4444); }
 .tx-item {
   display: flex; align-items: center; gap: 10px;
   padding: 9px 12px;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
-  border-radius: 10px;
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
+  border-radius: var(--xzb-radius-btn);
+  box-shadow: var(--xzb-shadow-card);
   margin-bottom: 5px;
   cursor: pointer;
 }
-.tx-item:active { background: #F7F8FA; }
+.tx-item:active { background: var(--xzb-bg-subtle); }
 .tx-icon {
   width: 34px; height: 34px; border-radius: 9px;
   display: flex; align-items: center; justify-content: center;
@@ -530,13 +554,13 @@ export default {
   flex-shrink: 0;
 }
 .tx-info { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.tx-cat { font-size: 13px; color: #111827; font-weight: 500; }
+.tx-cat { font-size: 13px; color: var(--xzb-text-primary); font-weight: 500; }
 .tx-note { font-size: 11px; color: #9CA3AF; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tx-right { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
 .tx-amount { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.tx-amount.income { color: #10B981; }
-.tx-amount.expense { color: #EF4444; }
-.tx-amount.transfer { color: #2563EB; }
+.tx-amount.income { color: var(--xzb-income-card-text, #10B981); }
+.tx-amount.expense { color: var(--xzb-expense-card-text, #EF4444); }
+.tx-amount.transfer { color: var(--xzb-primary); }
 .tx-time { font-size: 10px; color: #9CA3AF; font-variant-numeric: tabular-nums; }
 .tx-account { font-size: 10px; color: #9CA3AF; }
 

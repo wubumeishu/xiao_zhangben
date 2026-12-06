@@ -1,5 +1,5 @@
 <template>
-  <view class="page">
+  <view class="page" :class="themeStore.themeClass">
     <view class="page-head">
       <text class="page-title">报表</text>
     </view>
@@ -37,7 +37,7 @@
     <!-- 收支趋势：支出红柱 + 收入绿柱 + 结余折线 -->
     <view class="chart-card">
       <text class="chart-title">收支趋势</text>
-      <EChartBox v-if="trendOption" :option="trendOption" height="260px" />
+      <EChartBox v-if="trendOption" :theme-tokens="themeStore.chartTokens" :option="trendOption" height="260px" />
       <view v-else class="empty"><text>暂无数据</text></view>
     </view>
     <!-- 净资产变化：浅蓝渐变面积折线 + 智能倒推估算 -->
@@ -61,7 +61,7 @@
           <text class="nw-stat-value" :class="nwChange >= 0 ? 'up' : 'down'">{{ nwChange >= 0 ? '+' : '' }}{{ fmt(nwChange) }}</text>
         </view>
       </view>
-      <EChartBox v-if="netWorthOption" :option="netWorthOption" height="220px" />
+      <EChartBox v-if="netWorthOption" :theme-tokens="themeStore.chartTokens" :option="netWorthOption" height="220px" />
       <view v-else class="empty"><text>暂无净资产数据</text></view>
       <text class="nw-hint">基于当前账户余额与历史流水智能倒推估算</text>
     </view>
@@ -78,7 +78,7 @@
     <view class="cat-grid">
       <view v-if="catMode === 'all' || catMode === 'expense'" class="chart-card">
         <text class="chart-title">支出分类</text>
-        <EChartBox v-if="expenseDonutOption" :option="expenseDonutOption" height="200px" />
+        <EChartBox v-if="expenseDonutOption" :theme-tokens="themeStore.chartTokens" :option="expenseDonutOption" height="200px" />
         <view class="rank-list">
           <view v-for="(r, i) in expenseRank" :key="r.id" class="rank-item" @click="toggleRank(r.id)">
             <text class="rank-no" :class="{ top3: i < 3 }">{{ i + 1 }}</text>
@@ -93,7 +93,7 @@
       </view>
       <view v-if="catMode === 'all' || catMode === 'income'" class="chart-card">
         <text class="chart-title">收入分类</text>
-        <EChartBox v-if="incomeDonutOption" :option="incomeDonutOption" height="200px" />
+        <EChartBox v-if="incomeDonutOption" :theme-tokens="themeStore.chartTokens" :option="incomeDonutOption" height="200px" />
         <view class="rank-list">
           <view v-for="(r, i) in incomeRank" :key="r.id" class="rank-item" @click="toggleRank(r.id)">
             <text class="rank-no" :class="{ top3: i < 3 }">{{ i + 1 }}</text>
@@ -113,6 +113,7 @@
 <script>
 import { ref, computed } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { useThemeStore } from '../../store/theme.js'
 import { monthKey, yearKey, parseOccurredAt } from '../../utils/datetime.js'
 import EChartBox from '../../components/echart-box.vue'
 
@@ -121,6 +122,8 @@ export default {
   components: { EChartBox },
   setup() {
     const store = useLedgerStore()
+    const themeStore = useThemeStore()
+    const tk = themeStore.chartTokens
     const period = ref('month')
     const catMode = ref('all')
     const expandedRank = ref(null)
@@ -207,14 +210,29 @@ export default {
             return labels[i] + '<br/>支出：¥' + expData[i] + '<br/>收入：¥' + incData[i] + '<br/>结余：¥' + balData[i]
           },
         },
-        legend: { data: ['支出', '收入', '结余'], top: 0, textStyle: { fontSize: 11, color: '#6B7280' } },
+        legend: { data: ['支出', '收入', '结余'], top: 0, textStyle: { fontSize: 11, color: tk.value.axisTextColor } },
         grid: { containLabel: true, left: 42, right: 14, top: 30, bottom: 26 },
-        xAxis: { type: 'category', data: labels, axisLabel: { fontSize: 10, color: '#9CA3AF', interval: Math.max(0, Math.floor(labels.length / 8) - 1) }, axisLine: { lineStyle: { color: '#EAEDF2' } } },
-        yAxis: { type: 'value', splitLine: { lineStyle: { color: '#F0F2F5' } }, axisLabel: { fontSize: 10, color: '#9CA3AF' } },
+        xAxis: { type: 'category', data: labels, axisLabel: { fontSize: 10, color: tk.value.axisTextColor, interval: Math.max(0, Math.floor(labels.length / 8) - 1) }, axisLine: { lineStyle: { color: tk.value.gridLineColor } } },
+        yAxis: { type: 'value', splitLine: { lineStyle: { color: tk.value.gridLineColor } }, axisLabel: { fontSize: 10, color: tk.value.axisTextColor } },
         series: [
-          { name: '支出', type: 'bar', data: expData, itemStyle: { color: '#EF4444', borderRadius: [2, 2, 0, 0] }, barGap: '20%' },
-          { name: '收入', type: 'bar', data: incData, itemStyle: { color: '#10B981', borderRadius: [2, 2, 0, 0] } },
-          { name: '结余', type: 'line', data: balData, smooth: true, lineStyle: { width: 2, color: '#3B82F6' }, itemStyle: { color: '#3B82F6' }, symbol: 'circle', symbolSize: 5 },
+          { name: '支出', type: 'bar', data: expData, itemStyle: { color: tk.value.expenseColor, borderRadius: [2, 2, 0, 0] }, barGap: '20%' },
+          { name: '收入', type: 'bar', data: incData, itemStyle: { color: tk.value.incomeColor, borderRadius: [2, 2, 0, 0] } },
+          {
+            name: '结余', type: 'line', data: balData,
+            smooth: tk.value.smooth,
+            lineStyle: { width: 2, color: tk.value.balanceColor },
+            itemStyle: { color: tk.value.balanceColor },
+            symbol: 'circle', symbolSize: 5,
+            areaStyle: tk.value.areaGradient ? {
+              color: {
+                type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+                colorStops: [
+                  { offset: 0, color: tk.value.areaStartColor },
+                  { offset: 1, color: tk.value.areaEndColor },
+                ],
+              },
+            } : undefined,
+          },
         ],
       }
     })
@@ -257,12 +275,12 @@ export default {
         ],
         graphic: {
           type: 'text', left: 'center', top: 'center',
-          style: { text: '¥' + total.toFixed(2), fill: '#111827', fontSize: 14, fontWeight: 700, textAlign: 'center' },
+          style: { text: '¥' + total.toFixed(2), fill: tk.value.tooltipText, fontSize: 14, fontWeight: 700, textAlign: 'center' },
         },
       }
     }
-    const expenseDonutOption = computed(() => donutFor(expenseRank.value, ['#EF4444', '#F59E0B', '#3B82F6', '#10B981', '#8B5CF6', '#9CA3AF']))
-    const incomeDonutOption = computed(() => donutFor(incomeRank.value, ['#10B981', '#34D399', '#F59E0B', '#3B82F6', '#8B5CF6', '#9CA3AF']))
+    const expenseDonutOption = computed(() => donutFor(expenseRank.value, [tk.value.expenseColor, '#F59E0B', tk.value.balanceColor, tk.value.incomeColor, '#8B5CF6', '#9CA3AF']))
+    const incomeDonutOption = computed(() => donutFor(incomeRank.value, [tk.value.incomeColor, '#34D399', '#F59E0B', tk.value.balanceColor, '#8B5CF6', '#9CA3AF']))
 
     function toggleRank(id) { expandedRank.value = expandedRank.value === id ? null : id }
     function fmt(v) { const n = Number(v); return isNaN(n) ? '0.00' : n.toFixed(2) }
@@ -324,33 +342,33 @@ export default {
         grid: { containLabel: true, left: 56, right: 16, top: 20, bottom: 28 },
         xAxis: {
           type: 'category', boundaryGap: false, data: labels,
-          axisLabel: { fontSize: 10, color: '#9CA3AF', interval: Math.max(0, Math.floor(labels.length / 8) - 1) },
-          axisLine: { lineStyle: { color: '#EAEDF2' } },
+          axisLabel: { fontSize: 10, color: tk.value.axisTextColor, interval: Math.max(0, Math.floor(labels.length / 8) - 1) },
+          axisLine: { lineStyle: { color: tk.value.gridLineColor } },
         },
         yAxis: {
           type: 'value',
-          axisLabel: { fontSize: 10, color: '#9CA3AF', formatter: (v) => '¥' + v },
-          splitLine: { lineStyle: { color: '#F0F2F5' } },
+          axisLabel: { fontSize: 10, color: tk.value.axisTextColor, formatter: (v) => '¥' + v },
+          splitLine: { lineStyle: { color: tk.value.gridLineColor } },
         },
         series: [
           {
             name: '净资产',
             type: 'line',
             data,
-            smooth: true,
+            smooth: tk.value.smooth,
             symbol: 'circle', symbolSize: 5,
-            lineStyle: { width: 2.5, color: '#3B82F6' },
-            itemStyle: { color: '#3B82F6' },
-            // 浅蓝渐变（ECharts 原生支持线性渐变对象，无需 import graphic）
-            areaStyle: {
+            lineStyle: { width: 2.5, color: tk.value.balanceColor },
+            itemStyle: { color: tk.value.balanceColor },
+            // 面积填充：主题开启 areaGradient 时用主题渐变色，否则无填充
+            areaStyle: tk.value.areaGradient ? {
               color: {
                 type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
                 colorStops: [
-                  { offset: 0, color: 'rgba(59,130,246,0.28)' },
-                  { offset: 1, color: 'rgba(59,130,246,0.02)' },
+                  { offset: 0, color: tk.value.areaStartColor },
+                  { offset: 1, color: tk.value.areaEndColor },
                 ],
               },
-            },
+            } : undefined,
           },
         ],
       }
@@ -379,57 +397,58 @@ export default {
       expenseRank, incomeRank, expenseDonutOption, incomeDonutOption,
       nwScope, nwNow, nwChange, netWorthOption,
       toggleRank, fmt,
+      themeStore,
     }
   },
 }
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; background: #F7F8FA; padding-bottom: 90px; }
+.page { display: flex; flex-direction: column; background: var(--xzb-bg-page); padding-bottom: 90px; }
 .page-head { padding: 16px 16px 8px; }
-.page-title { font-size: 20px; font-weight: 700; color: #111827; }
+.page-title { font-size: 20px; font-weight: 700; color: var(--xzb-text-primary); }
 
 .seg-row { display: flex; gap: 10px; padding: 0 16px 10px; }
-.seg-group { display: flex; background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 10px; overflow: hidden; }
-.seg-item { padding: 7px 16px; font-size: 13px; color: #6B7280; cursor: pointer; background: #FFFFFF; border-right: 1px solid #EAEDF2; }
+.seg-group { display: flex; background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-btn); overflow: hidden; box-shadow: var(--xzb-shadow-card); }
+.seg-item { padding: 7px 16px; font-size: 13px; color: var(--xzb-text-secondary); cursor: pointer; background: var(--xzb-bg-card); border-right: 1px solid var(--xzb-border); }
 .seg-item:last-child { border-right: none; }
-.seg-item.is-active { background: #EFF6FF; color: #2563EB; font-weight: 600; }
-.seg-item.is-expense.is-active { background: #FEF2F2; color: #EF4444; }
-.seg-item.is-income.is-active { background: #ECFDF5; color: #10B981; }
+.seg-item.is-active { background: var(--xzb-primary-bg); color: var(--xzb-primary); font-weight: 600; }
+.seg-item.is-expense.is-active { background: var(--xzb-expense-card-bg); color: var(--xzb-expense-card-text); }
+.seg-item.is-income.is-active { background: var(--xzb-income-card-bg); color: var(--xzb-income-card-text); }
 
 .date-row { display: flex; align-items: center; gap: 10px; padding: 0 16px 6px; }
-.date-arrow { width: 34px; height: 30px; border-radius: 8px; background: #FFFFFF; border: 1px solid #EAEDF2; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #6B7280; font-size: 18px; line-height: 1; }
-.date-arrow:active { background: #F7F8FA; }
-.date-mid { flex: 1; text-align: center; font-size: 15px; font-weight: 700; color: #111827; padding: 6px 0; cursor: pointer; background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 8px; }
+.date-arrow { width: 34px; height: 30px; border-radius: var(--xzb-radius-btn); background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--xzb-text-secondary); font-size: 18px; line-height: 1; }
+.date-arrow:active { background: var(--xzb-bg-subtle); }
+.date-mid { flex: 1; text-align: center; font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); padding: 6px 0; cursor: pointer; background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-btn); }
 
 .pill-row { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 12px; }
-.pill { padding: 5px 12px; border-radius: 14px; font-size: 12px; color: #6B7280; background: #FFFFFF; border: 1px solid #EAEDF2; cursor: pointer; font-variant-numeric: tabular-nums; }
-.pill.is-on { background: #2563EB; border-color: #2563EB; color: #FFFFFF; font-weight: 600; }
+.pill { padding: 5px 12px; border-radius: 14px; font-size: 12px; color: var(--xzb-text-secondary); background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); cursor: pointer; font-variant-numeric: tabular-nums; }
+.pill.is-on { background: var(--xzb-primary); border-color: var(--xzb-primary); color: var(--xzb-primary-text); font-weight: 600; }
 
 .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 16px 12px; }
-.stat-card { background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
-.stat-label { font-size: 11px; color: #9CA3AF; }
-.stat-value { font-size: 17px; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
-.stat-value.expense { color: #EF4444; }
-.stat-value.income { color: #10B981; }
-.stat-value.neutral { color: #111827; }
+.stat-card { background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-card); padding: 12px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--xzb-shadow-card); }
+.stat-label { font-size: 11px; color: var(--xzb-text-muted); }
+.stat-value { font-size: 17px; font-weight: 700; color: var(--xzb-text-primary); font-variant-numeric: tabular-nums; }
+.stat-value.expense { color: var(--xzb-expense-card-text, #EF4444); }
+.stat-value.income { color: var(--xzb-income-card-text, #10B981); }
+.stat-value.neutral { color: var(--xzb-text-primary); }
 
-.chart-card { background: #FFFFFF; border: 1px solid #EAEDF2; border-radius: 12px; padding: 14px; margin: 0 16px 12px; }
-.chart-title { font-size: 13px; font-weight: 700; color: #111827; margin-bottom: 10px; display: block; }
+.chart-card { background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-card); padding: 14px; margin: 0 16px 12px; box-shadow: var(--xzb-shadow-card); }
+.chart-title { font-size: 13px; font-weight: 700; color: var(--xzb-text-primary); margin-bottom: 10px; display: block; }
 /* 净资产变化卡片 */
 .nw-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .nw-head .chart-title { margin-bottom: 0; }
-.nw-toggle { display: flex; gap: 4px; background: #F7F8FA; border-radius: 8px; padding: 3px; }
-.nw-opt { padding: 4px 10px; font-size: 11px; color: #6B7280; border-radius: 6px; cursor: pointer; }
-.nw-opt.is-on { background: #FFFFFF; color: #2563EB; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+.nw-toggle { display: flex; gap: 4px; background: var(--xzb-bg-subtle); border-radius: var(--xzb-radius-btn); padding: 3px; }
+.nw-opt { padding: 4px 10px; font-size: 11px; color: var(--xzb-text-secondary); border-radius: 6px; cursor: pointer; }
+.nw-opt.is-on { background: var(--xzb-bg-card); color: var(--xzb-primary); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
 .nw-stats { display: flex; gap: 14px; margin-bottom: 8px; }
 .nw-stat { display: flex; flex-direction: column; gap: 2px; }
-.nw-stat-label { font-size: 11px; color: #9CA3AF; }
-.nw-stat-value { font-size: 18px; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
-.nw-stat-value.up { color: #10B981; }
-.nw-stat-value.down { color: #EF4444; }
-.nw-hint { display: block; font-size: 10px; color: #9CA3AF; margin-top: 8px; }
-.empty { text-align: center; padding: 24px; color: #9CA3AF; font-size: 13px; }
+.nw-stat-label { font-size: 11px; color: var(--xzb-text-muted); }
+.nw-stat-value { font-size: 18px; font-weight: 700; color: var(--xzb-text-primary); font-variant-numeric: tabular-nums; }
+.nw-stat-value.up { color: var(--xzb-income-card-text, #10B981); }
+.nw-stat-value.down { color: var(--xzb-expense-card-text, #EF4444); }
+.nw-hint { display: block; font-size: 10px; color: var(--xzb-text-muted); margin-top: 8px; }
+.empty { text-align: center; padding: 24px; color: var(--xzb-text-muted); font-size: 13px; }
 
 .cat-grid { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 12px; }
 .cat-grid > .chart-card { margin: 0; }
@@ -438,16 +457,16 @@ export default {
   .cat-grid > .chart-card { flex: 1; }
 }
 .rank-list { margin-top: 8px; }
-.rank-item { border-bottom: 1px solid #F7F8FA; padding: 8px 0; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+.rank-item { border-bottom: 1px solid var(--xzb-bg-subtle); padding: 8px 0; cursor: pointer; display: flex; align-items: center; gap: 10px; }
 .rank-item:last-child { border-bottom: none; }
-.rank-no { width: 20px; height: 20px; background: #F7F8FA; border-radius: 50%; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; color: #6B7280; flex-shrink: 0; }
-.rank-no.top3 { background: #EFF6FF; color: #2563EB; }
-.rank-icon { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+.rank-no { width: 20px; height: 20px; background: var(--xzb-bg-subtle); border-radius: 50%; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; color: var(--xzb-text-secondary); flex-shrink: 0; }
+.rank-no.top3 { background: var(--xzb-primary-bg); color: var(--xzb-primary); }
+.rank-icon { width: 30px; height: 30px; border-radius: var(--xzb-radius-btn); display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
 .rank-info { flex: 1; min-width: 0; }
-.rank-name { font-size: 13px; color: #111827; font-weight: 500; display: block; margin-bottom: 4px; }
-.rank-bar { height: 5px; background: #F7F8FA; border-radius: 3px; overflow: hidden; }
+.rank-name { font-size: 13px; color: var(--xzb-text-primary); font-weight: 500; display: block; margin-bottom: 4px; }
+.rank-bar { height: 5px; background: var(--xzb-bg-subtle); border-radius: 3px; overflow: hidden; }
 .rank-bar-fill { height: 100%; border-radius: 3px; transition: width 0.3s; }
 .rank-nums { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
-.rank-amt { font-size: 13px; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
-.rank-count { font-size: 10px; color: #9CA3AF; font-variant-numeric: tabular-nums; }
+.rank-amt { font-size: 13px; font-weight: 700; color: var(--xzb-text-primary); font-variant-numeric: tabular-nums; }
+.rank-count { font-size: 10px; color: var(--xzb-text-muted); font-variant-numeric: tabular-nums; }
 </style>

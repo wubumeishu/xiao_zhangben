@@ -314,15 +314,15 @@ export default {
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; background: #F7F8FA; padding-bottom: 90px; }
+.page { display: flex; flex-direction: column; background: var(--xzb-bg-page); padding-bottom: 90px; }
 .page-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 16px 16px 8px;
 }
-.page-title { font-size: 20px; font-weight: 700; color: #111827; }
+.page-title { font-size: 20px; font-weight: 700; color: var(--xzb-text-primary); }
 .page-head-action {
   padding: 6px 12px;
-  background: #2563EB;
+  background: var(--xzb-primary);
   color: #fff;
   font-size: 12px;
   font-weight: 600;
@@ -338,27 +338,27 @@ export default {
 }
 .month-arrow {
   width: 32px; height: 32px;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 8px;
   display: flex; align-items: center; justify-content: center;
   font-size: 16px;
-  color: #374151;
+  color: var(--xzb-text-primary);
   cursor: pointer;
 }
-.month-arrow:active { background: #F7F8FA; }
+.month-arrow:active { background: var(--xzb-bg-page); }
 .month-label {
   font-size: 15px;
   font-weight: 700;
-  color: #111827;
+  color: var(--xzb-text-primary);
   min-width: 90px;
   text-align: center;
 }
 
 /* 预算卡片 */
 .budget-card {
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 12px;
   padding: 14px;
   margin: 0 16px 10px;
@@ -368,7 +368,7 @@ export default {
   padding: 20px;
   cursor: pointer;
 }
-.budget-empty-text { color: #9CA3AF; font-size: 13px; }
+.budget-empty-text { color: var(--xzb-text-muted); font-size: 13px; }
 .budget-card-head {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 8px;
@@ -379,12 +379,12 @@ export default {
   display: flex; align-items: center; justify-content: center;
   font-size: 13px;
 }
-.budget-card-title { font-size: 13px; font-weight: 600; color: #111827; }
+.budget-card-title { font-size: 13px; font-weight: 600; color: var(--xzb-text-primary); }
 .budget-card-actions { display: flex; gap: 6px; }
 .budget-card-edit {
   padding: 3px 10px;
-  background: #EFF6FF;
-  color: #2563EB;
+  background: var(--xzb-primary-bg);
+  color: var(--xzb-primary);
   font-size: 11px;
   font-weight: 600;
   border-radius: 6px;
@@ -392,8 +392,8 @@ export default {
 }
 .budget-card-del {
   padding: 3px 10px;
-  background: #FEF2F2;
-  color: #EF4444;
+  background: var(--xzb-expense-card-bg);
+  color: var(--xzb-expense-card-text, #EF4444);
   font-size: 11px;
   font-weight: 600;
   border-radius: 6px;
@@ -403,12 +403,12 @@ export default {
 .budget-amount {
   font-size: 20px;
   font-weight: 700;
-  color: #111827;
+  color: var(--xzb-text-primary);
   font-variant-numeric: tabular-nums;
 }
 .progress-bar {
   height: 8px;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
   border-radius: 4px;
   overflow: hidden;
   margin-bottom: 8px;
@@ -419,16 +419,16 @@ export default {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.budget-used { color: #6B7280; }
-.budget-remain { color: #10B981; }
-.budget-remain.over { color: #EF4444; font-weight: 600; }
+.budget-used { color: var(--xzb-text-secondary); }
+.budget-remain { color: var(--xzb-income-card-text, #10B981); }
+.budget-remain.over { color: var(--xzb-expense-card-text, #EF4444); font-weight: 600; }
 
 .budget-list { display: flex; flex-direction: column; }
 .budget-empty {
   text-align: center; padding: 30px;
-  color: #9CA3AF; font-size: 13px;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  color: var(--xzb-text-muted); font-size: 13px;
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 12px;
   margin: 0 16px;
 }
@@ -441,21 +441,21 @@ export default {
 }
 .sheet {
   width: 100%; max-width: 400px;
-  background: #FFFFFF;
+  background: var(--xzb-bg-card);
   border-radius: 16px 16px 0 0;
   padding: 16px;
 }
-.sheet-title { font-size: 15px; font-weight: 700; color: #111827; margin-bottom: 12px; }
+.sheet-title { font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); margin-bottom: 12px; }
 .form-row {
   display: flex; align-items: center; gap: 10px;
   padding: 8px 0;
 }
-.form-label { font-size: 13px; color: #6B7280; width: 40px; flex-shrink: 0; }
+.form-label { font-size: 13px; color: var(--xzb-text-secondary); width: 40px; flex-shrink: 0; }
 .form-input {
   flex: 1;
-  font-size: 13px; color: #111827;
-  background: #F7F8FA;
-  border: 1px solid #EAEDF2;
+  font-size: 13px; color: var(--xzb-text-primary);
+  background: var(--xzb-bg-page);
+  border: 1px solid var(--xzb-border);
   border-radius: 8px;
   padding: 8px 10px;
 }
@@ -464,38 +464,38 @@ export default {
   flex: 1;
   text-align: center;
   padding: 6px 0;
-  background: #F7F8FA;
-  border: 1px solid #EAEDF2;
+  background: var(--xzb-bg-page);
+  border: 1px solid var(--xzb-border);
   border-radius: 8px;
   font-size: 12px;
-  color: #6B7280;
+  color: var(--xzb-text-secondary);
   cursor: pointer;
 }
 .form-seg-item.is-active {
-  background: #EFF6FF;
-  color: #2563EB;
-  border-color: #BFDBFE;
+  background: var(--xzb-primary-bg);
+  color: var(--xzb-primary);
+  border-color: var(--xzb-ai-banner-border);
   font-weight: 600;
 }
 .form-pick {
   flex: 1;
   display: flex; align-items: center; justify-content: space-between;
-  background: #F7F8FA;
-  border: 1px solid #EAEDF2;
+  background: var(--xzb-bg-page);
+  border: 1px solid var(--xzb-border);
   border-radius: 8px;
   padding: 8px 10px;
   font-size: 13px;
-  color: #111827;
+  color: var(--xzb-text-primary);
   cursor: pointer;
 }
-.form-pick .is-placeholder { color: #9CA3AF; }
-.form-pick-arrow { font-size: 10px; color: #9CA3AF; }
+.form-pick .is-placeholder { color: var(--xzb-text-muted); }
+.form-pick-arrow { font-size: 10px; color: var(--xzb-text-muted); }
 .form-actions { display: flex; gap: 10px; margin-top: 12px; }
 .form-cancel {
   flex: 1; padding: 10px;
   text-align: center;
-  background: #F7F8FA;
-  color: #6B7280;
+  background: var(--xzb-bg-page);
+  color: var(--xzb-text-secondary);
   font-size: 13px;
   border-radius: 8px;
   cursor: pointer;
@@ -503,8 +503,8 @@ export default {
 .form-ok {
   flex: 1; padding: 10px;
   text-align: center;
-  background: #2563EB;
-  color: #FFFFFF;
+  background: var(--xzb-primary);
+  color: var(--xzb-bg-card);
   font-size: 13px;
   font-weight: 600;
   border-radius: 8px;

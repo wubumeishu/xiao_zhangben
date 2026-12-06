@@ -63,27 +63,27 @@ export default {
 }
 .merge-card {
   width: 100%; max-width: 420px;
-  background: #FFFFFF; border-radius: 16px;
-  border: 1px solid #EAEDF2;
+  background: var(--xzb-bg-card); border-radius: 16px;
+  border: 1px solid var(--xzb-border);
   padding: 20px; box-shadow: 0 12px 40px rgba(17,24,39,0.14);
 }
 .merge-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
-.merge-title { font-size: 17px; font-weight: 700; color: #111827; }
-.merge-sub { font-size: 12px; color: #6B7280; line-height: 1.5; }
+.merge-title { font-size: 17px; font-weight: 700; color: var(--xzb-text-primary); }
+.merge-sub { font-size: 12px; color: var(--xzb-text-secondary); line-height: 1.5; }
 .merge-opts { display: flex; flex-direction: column; gap: 10px; }
 .merge-opt {
   display: flex; align-items: center; gap: 10px;
-  border: 1px solid #EAEDF2; border-radius: 12px;
-  padding: 14px; cursor: pointer; background: #FFFFFF;
+  border: 1px solid var(--xzb-border); border-radius: 12px;
+  padding: 14px; cursor: pointer; background: var(--xzb-bg-card);
 }
-.merge-opt:active { background: #F7F8FA; }
-.merge-opt.primary { border-color: #BFDBFE; background: #F5F9FF; }
+.merge-opt:active { background: var(--xzb-bg-page); }
+.merge-opt.primary { border-color: var(--xzb-ai-banner-border); background: #F5F9FF; }
 .merge-opt-main { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.merge-opt-title { font-size: 14px; font-weight: 600; color: #111827; }
-.merge-opt.primary .merge-opt-title { color: #1D4ED8; }
-.merge-opt-desc { font-size: 12px; color: #9CA3AF; line-height: 1.45; }
+.merge-opt-title { font-size: 14px; font-weight: 600; color: var(--xzb-text-primary); }
+.merge-opt.primary .merge-opt-title { color: var(--xzb-primary-text); }
+.merge-opt-desc { font-size: 12px; color: var(--xzb-text-muted); line-height: 1.45; }
 .merge-opt-tag {
-  font-size: 11px; color: #1D4ED8; background: #DBEAFE;
+  font-size: 11px; color: var(--xzb-primary-text); background: var(--xzb-primary-bg);
   padding: 2px 8px; border-radius: 8px; font-weight: 600; flex-shrink: 0;
 }
 </style>

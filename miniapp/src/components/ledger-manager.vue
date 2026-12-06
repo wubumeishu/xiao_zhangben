@@ -220,7 +220,7 @@ export default {
 <style scoped>
 .lm-sheet {
   width: 100%; max-width: 360px;
-  background: #FFFFFF;
+  background: var(--xzb-bg-card);
   border-radius: 14px;
   padding: 14px;
   max-height: 80vh;
@@ -230,12 +230,12 @@ export default {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 12px;
 }
-.lm-title { font-size: 15px; font-weight: 700; color: #111827; }
+.lm-title { font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); }
 .lm-close {
   width: 28px; height: 28px;
   border-radius: 8px;
-  background: #F7F8FA;
-  color: #6B7280;
+  background: var(--xzb-bg-page);
+  color: var(--xzb-text-secondary);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   font-size: 12px;
@@ -248,64 +248,64 @@ export default {
   cursor: pointer;
   border: 1px solid transparent;
 }
-.lm-item:active { background: #F7F8FA; }
-.lm-item.is-active { background: #EFF6FF; border-color: #BFDBFE; }
+.lm-item:active { background: var(--xzb-bg-page); }
+.lm-item.is-active { background: var(--xzb-primary-bg); border-color: var(--xzb-ai-banner-border); }
 .lm-icon { font-size: 20px; }
-.lm-name { font-size: 14px; color: #111827; font-weight: 500; flex: 1; }
+.lm-name { font-size: 14px; color: var(--xzb-text-primary); font-weight: 500; flex: 1; }
 .lm-tag {
-  font-size: 10px; color: #2563EB;
-  background: #EFF6FF;
+  font-size: 10px; color: var(--xzb-primary);
+  background: var(--xzb-primary-bg);
   padding: 2px 6px; border-radius: 4px;
 }
 .lm-actions { display: flex; gap: 6px; }
 .lm-act {
   width: 26px; height: 26px;
   border-radius: 6px;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   font-size: 12px;
 }
-.lm-act:active { background: #EAEDF2; }
-.lm-act-del { background: #FEF2F2; }
+.lm-act:active { background: var(--xzb-border); }
+.lm-act-del { background: var(--xzb-expense-card-bg); }
 .lm-act-del:active { background: #FECACA; }
-.lm-act-merge { background: #EFF6FF; }
-.lm-act-merge:active { background: #DBEAFE; }
+.lm-act-merge { background: var(--xzb-primary-bg); }
+.lm-act-merge:active { background: var(--xzb-primary-bg); }
 .lm-act-def { background: #FFF7E6; }
 .lm-act-def:active { background: #FDE7C4; }
-.lm-merge-title { font-size: 12px; color: #6B7280; font-weight: 600; display: block; margin-bottom: 8px; }
+.lm-merge-title { font-size: 12px; color: var(--xzb-text-secondary); font-weight: 600; display: block; margin-bottom: 8px; }
 .lm-merge-item {
   display: flex; align-items: center; gap: 8px;
   padding: 9px 10px; border-radius: 8px; cursor: pointer;
-  background: #F7F8FA; margin-bottom: 6px;
+  background: var(--xzb-bg-page); margin-bottom: 6px;
 }
-.lm-merge-item:active { background: #EFF6FF; }
+.lm-merge-item:active { background: var(--xzb-primary-bg); }
 .lm-merge-actions { display: flex; margin-top: 4px; }
 
 .lm-create {
   margin-top: 10px;
   padding: 10px;
   text-align: center;
-  color: #2563EB;
+  color: var(--xzb-primary);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  border: 1px dashed #BFDBFE;
+  border: 1px dashed var(--xzb-ai-banner-border);
   border-radius: 10px;
 }
 
 .lm-rename {
   margin-top: 10px;
   padding: 10px;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
   border-radius: 10px;
 }
 .lm-input {
   width: 100%;
   font-size: 14px;
-  color: #111827;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  color: var(--xzb-text-primary);
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 8px;
   padding: 8px 10px;
   outline: none;
@@ -318,16 +318,16 @@ export default {
   flex: 1;
   padding: 8px;
   text-align: center;
-  background: #FFFFFF;
-  color: #6B7280;
+  background: var(--xzb-bg-card);
+  color: var(--xzb-text-secondary);
   font-size: 13px;
   border-radius: 8px;
   cursor: pointer;
-  border: 1px solid #EAEDF2;
+  border: 1px solid var(--xzb-border);
 }
 .lm-btn-primary {
-  background: #2563EB;
-  color: #FFFFFF;
+  background: var(--xzb-primary);
+  color: var(--xzb-bg-card);
   border: none;
   font-weight: 600;
 }

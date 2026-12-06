@@ -1,6 +1,6 @@
 <!-- 手机端专属：我的（账本切换 / 分类管理 / 同步状态 / 备份） -->
 <template>
-  <view class="page">
+  <view class="page" :class="themeStore.themeClass">
     <view class="page-head">
       <text class="page-title">我的</text>
     </view>
@@ -92,6 +92,31 @@
         </view>
         <text class="mine-card-arrow">›</text>
       </view>
+      <!-- Phase 6A：主题外观切换（可扩展注册表，新增主题自动列出） -->
+      <view class="theme-section">
+        <view class="theme-section-head">
+          <text class="theme-section-title">主题外观</text>
+          <text class="theme-section-hint">后续新增功能与页面将自动适配所选主题</text>
+        </view>
+        <view class="theme-cards">
+          <view
+            v-for="t in themeStore.themes"
+            :key="t.id"
+            class="theme-card"
+            :class="{ 'is-active': themeStore.themeId === t.id }"
+            @click="pickTheme(t.id)"
+          >
+            <view class="theme-preview">
+              <view v-for="(c, ci) in t.previewColors" :key="ci" class="theme-swatch" :style="{ background: c }"></view>
+            </view>
+            <view class="theme-meta">
+              <text class="theme-name">{{ t.name }}</text>
+              <text class="theme-desc">{{ t.desc }}</text>
+            </view>
+            <view v-if="themeStore.themeId === t.id" class="theme-check"><text>✓</text></view>
+          </view>
+        </view>
+      </view>
     </view>
   </view>
 </template>
@@ -100,6 +125,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
 import { useAuthStore } from '../../store/auth.js'
+import { useThemeStore } from '../../store/theme.js'
 import { readConflicts, runSync, scheduleSync, onSyncStateChange, isSyncing as __isSyncNow } from '../../services/syncEngine.js'
 
 
@@ -110,6 +136,7 @@ export default {
   setup() {
     const store = useLedgerStore()
     const auth = useAuthStore()
+    const themeStore = useThemeStore()
     const syncing = ref(false)
     const conflictCount = ref(0)
     function userIdNow() { return auth.user && auth.user.id ? auth.user.id : null }
@@ -151,58 +178,93 @@ export default {
       // 「工具」分包：主包零 xlsx 依赖，分包加载时才引 SheetJS
       uni.navigateTo({ url: '/pages-tools/xlsx-import' })
     }
+    // Phase 6A：主题外观即时切换 + 持久化 + 原生导航栏同步
+    function pickTheme(id) {
+      themeStore.setTheme(id)
+      themeStore.applyNativeNavBar()
+    }
     onMounted(() => {
       refreshSync()
       _unsub = onSyncStateChange(() => refreshSync())
       if (auth.isLoggedIn) scheduleSync(auth, store, userIdNow(), true)
     })
-    return { ledgerName, openXlsxTool, auth, confirmLogout, avatarText, syncing, conflictCount, manualSyncNow }
+    return { ledgerName, openXlsxTool, auth, confirmLogout, avatarText, syncing, conflictCount, manualSyncNow, themeStore, pickTheme }
   },
 }
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; min-height: 100%; background: #F7F8FA; }
+.page { display: flex; flex-direction: column; min-height: 100%; background: var(--xzb-bg-page); }
 .page-head { padding: 16px 16px 8px; }
-.page-title { font-size: 20px; font-weight: 700; color: #111827; }
+.page-title { font-size: 20px; font-weight: 700; color: var(--xzb-text-primary); }
 .page-body { flex: 1; padding: 8px 16px 90px; display: flex; flex-direction: column; gap: 10px; }
 .mine-card {
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
-  border-radius: 12px;
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
+  border-radius: var(--xzb-radius-card);
+  box-shadow: var(--xzb-shadow-card);
   padding: 14px 16px;
   display: flex; align-items: center; gap: 12px;
   cursor: pointer;
 }
-.mine-card:active { background: #F7F8FA; }
+.mine-card:active { background: var(--xzb-bg-subtle); }
 /* 账号卡片 */
 .account-card { position: relative; overflow: hidden; }
-.account-card-authed { border-color: #BFDBFE; background: #FFFFFF; }
-.account-icon { background: #EFF6FF !important; }
-.mine-card-avatar { width: 40px; height: 40px; border-radius: 50%; background: #2563EB; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; flex-shrink: 0; }
-.account-sub { font-size: 11px; color: #9CA3AF; margin-top: 2px; }
-.account-login-btn { padding: 6px 10px; background: #2563EB; color: #fff; font-size: 12px; font-weight: 600; border-radius: 8px; }
-.account-logout-btn { padding: 6px 10px; background: #FEF2F2; color: #EF4444; font-size: 12px; font-weight: 600; border-radius: 8px; cursor: pointer; }
+.account-card-authed { border-color: var(--xzb-ai-banner-border); background: var(--xzb-bg-card); }
+.account-icon { background: var(--xzb-ai-banner-bg) !important; }
+.mine-card-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--xzb-primary); color: var(--xzb-primary-text); display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; flex-shrink: 0; }
+.account-sub { font-size: 11px; color: var(--xzb-text-muted); margin-top: 2px; }
+.account-login-btn { padding: 6px 10px; background: var(--xzb-primary); color: var(--xzb-primary-text); font-size: 12px; font-weight: 600; border-radius: var(--xzb-radius-btn); }
+.account-logout-btn { padding: 6px 10px; background: var(--xzb-expense-card-bg); color: var(--xzb-expense-card-text); font-size: 12px; font-weight: 600; border-radius: var(--xzb-radius-btn); cursor: pointer; }
 .mine-card-icon {
-  width: 38px; height: 38px; border-radius: 10px;
-  background: #F7F8FA;
+  width: 38px; height: 38px; border-radius: var(--xzb-radius-btn);
+  background: var(--xzb-bg-subtle);
   display: flex; align-items: center; justify-content: center;
   font-size: 18px;
 }
 .mine-card-info { flex: 1; display: flex; flex-direction: column; gap: 2px; }
-.mine-card-label { font-size: 12px; color: #9CA3AF; }
-.mine-card-value { font-size: 14px; color: #111827; font-weight: 500; }
-.mine-card-value.sync-ok { color: #10B981; }
-.mine-card-arrow { font-size: 18px; color: #D1D5DB; }
+.mine-card-label { font-size: 12px; color: var(--xzb-text-muted); }
+.mine-card-value { font-size: 14px; color: var(--xzb-text-primary); font-weight: 500; }
+.mine-card-value.sync-ok { color: var(--xzb-income-card-text, #10B981); }
+.mine-card-arrow { font-size: 18px; color: var(--xzb-text-muted); }
 .mine-card-dot { width: 8px; height: 8px; border-radius: 50%; }
-.sync-dot-green { background: #10B981; }
+.sync-dot-green { background: var(--xzb-income-card-text, #10B981); }
 /* 同步状态行 + 差异入口 */
 .account-sync-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.sync-live { font-size: 11px; color: #10B981; }
+.sync-live { font-size: 11px; color: var(--xzb-income-card-text, #10B981); }
 .sync-live.busy { color: #F59E0B; }
-.sync-live-btn { font-size: 11px; color: #2563EB; font-weight: 600; background: #EFF6FF; padding: 2px 8px; border-radius: 8px; cursor: pointer; }
-.sync-live-btn:active { background: #DBEAFE; }
-.conflict-entry { border-color: #FECACA; background: #FEF2F2; }
-.conflict-entry .conflict-icon { background: #FEF2F2; }
-.conflict-entry .mine-card-value { color: #EF4444; font-weight: 600; }
+.sync-live-btn { font-size: 11px; color: var(--xzb-primary); font-weight: 600; background: var(--xzb-primary-bg); padding: 2px 8px; border-radius: var(--xzb-radius-btn); cursor: pointer; }
+.sync-live-btn:active { background: var(--xzb-primary-bg); }
+.conflict-entry { border-color: var(--xzb-expense-card-bg); background: var(--xzb-expense-card-bg); }
+.conflict-entry .conflict-icon { background: var(--xzb-expense-card-bg); }
+.conflict-entry .mine-card-value { color: var(--xzb-expense-card-text); font-weight: 600; }
+
+/* Phase 6A：主题外观卡片区 */
+.theme-section { margin-top: 6px; }
+.theme-section-head { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 8px; }
+.theme-section-title { font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); }
+.theme-section-hint { font-size: 11px; color: var(--xzb-text-muted); line-height: 1.5; }
+.theme-cards { display: flex; flex-direction: column; gap: 10px; }
+.theme-card {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--xzb-bg-card);
+  border: 2px solid var(--xzb-border);
+  border-radius: var(--xzb-radius-card);
+  box-shadow: var(--xzb-shadow-card);
+  padding: 12px 14px;
+  cursor: pointer;
+}
+.theme-card.is-active { border-color: var(--xzb-primary); }
+.theme-card:active { background: var(--xzb-bg-subtle); }
+.theme-preview { display: flex; gap: 4px; flex-shrink: 0; }
+.theme-swatch { width: 18px; height: 18px; border-radius: 5px; border: 1px solid rgba(15,23,42,0.08); }
+.theme-meta { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.theme-name { font-size: 14px; font-weight: 600; color: var(--xzb-text-primary); }
+.theme-desc { font-size: 11px; color: var(--xzb-text-muted); line-height: 1.4; }
+.theme-check {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--xzb-primary); color: var(--xzb-primary-text);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; flex-shrink: 0;
+}
 </style>

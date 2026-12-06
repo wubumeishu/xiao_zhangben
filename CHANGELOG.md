@@ -4,6 +4,37 @@
 
 ---
 
+## 2026-12-07 · Phase 6A：可扩展多主题引擎（纯白大圆角 + 简约）+ ESLint no-undef 门禁
+
+对应 commit：（本条）
+
+> 仅在 `miniapp/` 内改造；`client/`、`server/`、`admin/` 零污染（`git diff backup-before-mp-weixin -- client/` 为空）。
+
+### 主题注册表 + Store
+- 新建 `src/theme/themes.js`：`THEMES` / `THEME_MAP` / `CSS_VAR_KEYS` / `getChartTokens(id)`，内置两套主题（`pure-white` 纯白大圆角默认、`minimalist` 现代轻渐变）。
+- 每套含 `id` / `name` / `desc` / `previewColors`（3~4 预览色块）/ `navBar`（原生顶栏 frontColor + backgroundColor 供分包页同步）/ `chart` JS Token（`smooth`、`areaGradient`、`expenseColor`、`incomeColor`、`balanceColor`、`areaStartColor`、`areaEndColor`、`gridLineColor`、`axisTextColor`、`tooltipBg`、`tooltipText`）。新增风格只需往 `THEMES` 追加配置 + App.vue 加变量块，零页面改动。
+- 新建 `src/store/theme.js`（Pinia `useThemeStore`）：经 `storage.js` 持久化键 `xzb_theme_id`（默认 `pure-white`，非法值自动回退），暴露 `themeId` / `currentTheme` / `themeClass` / `chartTokens` / `themes` / `setTheme(id)` + `applyNativeNavBar()`；切换实时生效，杀进程重进保持选中。
+
+### 全局语义化 CSS 变量体系（`src/App.vue`）
+- `.theme-pure-white` / `.theme-minimalist` 两套完整 `--xzb-*` 变量（基础层 / 品牌导航层 / 指标卡层 / 键盘输入层 + Phase 6B/6C 预留槽位 `--xzb-ai-banner-*`、`--xzb-bubble-*`、`--xzb-voice-btn-bg`），默认 `:root` 兜底 = pure-white。
+- `minimalist`：`#F5F7FA` 浅灰画布 + 纯白 16px 大圆角卡 + 弥散阴影（`0 4px 16px rgba(15,23,42,0.04)` 无硬边框）+ 首页「本月支出」珊瑚红轻渐变（`#FF7A78→#F25C5C`）/「本月收入」薄荷绿轻渐变（`#47D4A1→#24B885`）/账户页「净资产」通透蓝渐变（`#4E8CFF→#2D68FF`）+ 图表平滑曲线 + 渐变面积 + 淡虚线网格 + 浅灰软质感圆角键盘 + `tabular-nums`。
+
+### 全页面接入 + ECharts 联动
+- 独立页根节点绑定 `:class="themeStore.themeClass"`：`pages/index`、`pages/add`、`pages-tools/local-backup`、`pages-tools/xlsx-import`；概览/报表/账户/我的/主壳/弹窗组件硬编码色值统一改 `var(--xzb-*)`（保留交互/安全区/贴底键盘/`<page-container>` 逻辑零回归）。
+- `echart-box.vue` 新增 `themeTokens` prop：从 `themeStore.chartTokens` 生成折线 `smooth`、渐变面积填充、配色与网格；监听主题切换自动 `setOption` 重绘，保留 `renderMode: richText` 与触摸 Tooltip。
+- 「我的」页新增「主题外观」区：预览色块卡片列出全部已注册主题，高亮当前项 + 说明「后续新增功能与页面将自动适配所选主题」，点击即时切换并持久化。
+
+### 红线 3 清理 + ESLint no-undef 门禁
+- 移除 `import.meta.env` 残留（`pages/index`、`services/syncEngine.js`），改 `globalThis` 注入开关（小程序禁用 `import.meta`）。
+- `miniapp/` 装 ESLint + vue 解析器，`.eslintrc.json` 开启 `no-undef: error`，全局白名单 `wx` / `uni` / `getApp` / `getCurrentPages` / `globalThis` / `console` / `setTimeout` / `clearTimeout` / `crypto` / `TextDecoder` / `navigator` 等；新增 `lint` 脚本。`pnpm lint` 0 报错（exit 0，no-undef 全清；其余历史 code smell 降为 warning 不在本门禁内）。
+
+### 双端验收
+- `client/` `server/` `admin/`：`git diff backup-before-mp-weixin -- client/` 为 0 行（Web 端 100% 未受影响）。
+- `miniapp/`：`pnpm lint` 与 `pnpm build:mp-weixin` 均 exit 0；主包 **912.5 KB < 1800 KB**、分包 `pages-tools` **16.3 KB < 2048 KB**；无裸 Node 内置模块 `require`；WXSS 无项目侧禁用选择器（`[data-c-h="true"]` 为 `@dcloudio/uni-cli-shared` 运行时 display-none 辅助类，非项目源码，框架注入）。
+
+---
+
+
 ## 2026-12-06 · Phase 5B：miniapp/ 独立子项目 + 图表 Canvas 2D + 微信原生文件 I/O + 2MB 主包达标
 
 对应 commit：（本条）

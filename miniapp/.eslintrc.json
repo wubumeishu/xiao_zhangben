@@ -1,0 +1,71 @@
+{
+  "root": true,
+  "env": {
+    "es2022": true,
+    "browser": false,
+    "node": false
+  },
+  "parser": "vue-eslint-parser",
+  "parserOptions": {
+    "parser": "espree",
+    "ecmaVersion": 2022,
+    "sourceType": "module"
+  },
+  "plugins": [
+    "vue"
+  ],
+  "extends": [
+    "eslint:recommended",
+    "plugin:vue/vue3-essential"
+  ],
+  "globals": {
+    "wx": "readonly",
+    "uni": "readonly",
+    "getApp": "readonly",
+    "getCurrentPages": "readonly",
+    "globalThis": "readonly",
+    "console": "readonly",
+    "setTimeout": "readonly",
+    "clearTimeout": "readonly",
+    "setInterval": "readonly",
+    "clearInterval": "readonly",
+    "Vue": "readonly",
+    "process": "readonly",
+    "crypto": "readonly",
+    "TextDecoder": "readonly",
+    "TextEncoder": "readonly",
+    "navigator": "readonly",
+    "ArrayBuffer": "readonly",
+    "Uint8Array": "readonly",
+    "Map": "readonly",
+    "Set": "readonly",
+    "WeakMap": "readonly",
+    "WeakSet": "readonly",
+    "Proxy": "readonly",
+    "Reflect": "readonly",
+    "Promise": "readonly",
+    "Symbol": "readonly",
+    "JSON": "readonly",
+    "Math": "readonly",
+    "Date": "readonly",
+    "RegExp": "readonly",
+    "Array": "readonly",
+    "Object": "readonly",
+    "String": "readonly",
+    "Number": "readonly",
+    "Boolean": "readonly",
+    "Error": "readonly",
+    "TypeError": "readonly",
+    "RangeError": "readonly"
+  },
+  "rules": {
+    "no-undef": "error",
+    "no-unused-vars": "warn",
+    "no-empty": "off",
+    "no-dupe-keys": "warn",
+    "no-unreachable": "warn",
+    "vue/no-unused-vars": "warn",
+    "vue/no-dupe-keys": "warn",
+    "vue/multi-word-component-names": "off"
+  }
+}

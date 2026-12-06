@@ -39,9 +39,8 @@ let _lastFailed = false
 let _lastFailReason = ''
 let _pendingMerge = null
 const _listeners = new Set()
-// 开发态日志开关（H5 dev 默认开，生产关）
-const SYNC_DEBUG = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.DEV === true) ||
-  (typeof globalThis !== 'undefined' && globalThis.__XZB_DEBUG_REQUEST_URL__ === true)
+// 开发态日志开关（小程序禁用 import.meta，红线 3；仅 globalThis 注入开关）
+const SYNC_DEBUG = (typeof globalThis !== 'undefined' && globalThis.__XZB_DEBUG_REQUEST_URL__ === true)
 
 function _notify() {
   for (const l of _listeners) {

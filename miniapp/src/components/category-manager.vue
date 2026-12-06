@@ -190,7 +190,7 @@ export default {
 <style scoped>
 .cm-sheet {
   width: 100%; max-width: 420px;
-  background: #FFFFFF;
+  background: var(--xzb-bg-card);
   border-radius: 14px;
   padding: 14px;
   max-height: 80vh;
@@ -200,12 +200,12 @@ export default {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 12px;
 }
-.cm-title { font-size: 15px; font-weight: 700; color: #111827; }
+.cm-title { font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); }
 .cm-close {
   width: 28px; height: 28px;
   border-radius: 8px;
-  background: #F7F8FA;
-  color: #6B7280;
+  background: var(--xzb-bg-page);
+  color: var(--xzb-text-secondary);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   font-size: 12px;
@@ -213,7 +213,7 @@ export default {
 
 .cm-seg {
   display: flex;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
   border-radius: 10px;
   overflow: hidden;
   margin-bottom: 12px;
@@ -223,12 +223,12 @@ export default {
   text-align: center;
   padding: 8px 0;
   font-size: 13px;
-  color: #6B7280;
+  color: var(--xzb-text-secondary);
   cursor: pointer;
 }
 .cm-seg-item.is-active {
-  background: #FFFFFF;
-  color: #2563EB;
+  background: var(--xzb-bg-card);
+  color: var(--xzb-primary);
   font-weight: 600;
   border-radius: 10px;
 }
@@ -239,32 +239,32 @@ export default {
   padding: 9px 10px;
   border-radius: 8px;
 }
-.cm-item.is-editing { background: #F7F8FA; }
+.cm-item.is-editing { background: var(--xzb-bg-page); }
 .cm-dot {
   width: 32px; height: 32px; border-radius: 8px;
   display: flex; align-items: center; justify-content: center;
   font-size: 15px;
   flex-shrink: 0;
 }
-.cm-name { flex: 1; font-size: 13px; color: #111827; font-weight: 500; }
+.cm-name { flex: 1; font-size: 13px; color: var(--xzb-text-primary); font-weight: 500; }
 .cm-item-actions { display: flex; gap: 6px; }
 .cm-act {
   width: 26px; height: 26px;
   border-radius: 6px;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
   font-size: 11px;
-  color: #6B7280;
+  color: var(--xzb-text-secondary);
 }
-.cm-act:active { background: #EAEDF2; }
-.cm-act-del { background: #FEF2F2; }
+.cm-act:active { background: var(--xzb-border); }
+.cm-act-del { background: var(--xzb-expense-card-bg); }
 .cm-act-del:active { background: #FECACA; }
 .cm-act-ok {
   width: auto;
   padding: 0 12px;
-  background: #2563EB;
-  color: #FFFFFF;
+  background: var(--xzb-primary);
+  color: var(--xzb-bg-card);
   font-weight: 600;
 }
 
@@ -276,9 +276,9 @@ export default {
 .cm-edit-name {
   flex: 1;
   font-size: 13px;
-  color: #111827;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  color: var(--xzb-text-primary);
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 6px;
   padding: 6px 8px;
   outline: none;
@@ -286,9 +286,9 @@ export default {
 .cm-edit-icon {
   width: 48px;
   font-size: 13px;
-  color: #111827;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  color: var(--xzb-text-primary);
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 6px;
   padding: 6px 8px;
   text-align: center;
@@ -299,33 +299,33 @@ export default {
   width: 24px; height: 24px;
   border-radius: 50%;
   cursor: pointer;
-  border: 2px solid #FFFFFF;
-  box-shadow: 0 0 0 1px #EAEDF2;
+  border: 2px solid var(--xzb-bg-card);
+  box-shadow: 0 0 0 1px var(--xzb-border);
   flex-shrink: 0;
 }
 
 /* 新建 */
 .cm-reseed {
   margin-top: 8px; padding: 10px; text-align: center;
-  color: #2563EB; font-size: 13px; font-weight: 600; cursor: pointer;
-  border: 1px dashed #BFDBFE; border-radius: 8px; background: #F5F9FF;
+  color: var(--xzb-primary); font-size: 13px; font-weight: 600; cursor: pointer;
+  border: 1px dashed var(--xzb-ai-banner-border); border-radius: 8px; background: #F5F9FF;
 }
-.cm-reseed:active { background: #EFF6FF; }
+.cm-reseed:active { background: var(--xzb-primary-bg); }
 .cm-create {
   margin-top: 10px;
   padding: 10px;
   text-align: center;
-  color: #2563EB;
+  color: var(--xzb-primary);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  border: 1px dashed #BFDBFE;
+  border: 1px dashed var(--xzb-ai-banner-border);
   border-radius: 10px;
 }
 .cm-create-form {
   margin-top: 10px;
   padding: 10px;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
   border-radius: 10px;
 }
 .cm-form-row {
@@ -335,9 +335,9 @@ export default {
 .cm-form-input {
   flex: 1;
   font-size: 13px;
-  color: #111827;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  color: var(--xzb-text-primary);
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 6px;
   padding: 7px 10px;
   outline: none;
@@ -345,9 +345,9 @@ export default {
 .cm-form-icon {
   width: 52px;
   font-size: 13px;
-  color: #111827;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  color: var(--xzb-text-primary);
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 6px;
   padding: 7px 8px;
   text-align: center;

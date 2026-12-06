@@ -1,7 +1,8 @@
-<!-- 通用响应式 ECharts 容器（小程序 Canvas 2D 版，Phase 5B/5C）。
+<!-- 通用响应式 ECharts 容器（小程序 Canvas 2D 版，Phase 5B/5C/6A）。
      按需引入 echarts/core；WxCanvas 完整实现 zrender 接口；
      tooltip 强制 richText 渲染模式（小程序无 DOM，html 模式无法显示）；
-     触摸坐标走 canvas 原生 touch.x/touch.y 换算画布内 CSS 像素，派发 zrender mouse 事件链。 -->
+     触摸坐标走 canvas 原生 touch.x/touch.y 换算画布内 CSS 像素，派发 zrender mouse 事件链。
+     Phase 6A：接受 themeTokens 属性（chart JS Token 对象），option 变化 + 主题切换时安全重绘。 -->
 <template>
   <view :class="cls" :style="boxStyle" @touchstart="onTouchStart" @touchmove="onTouchMove" @touchend="onTouchEnd">
     <canvas type="2d" :id="canvasId" :class="canvasCls"></canvas>
@@ -56,12 +57,32 @@ function createWxCanvasAdapter(canvasNode, ctx, cssWidth, cssHeight) {
   return adapter
 }
 
+/**
+ * 主题 Token 兜底（pure-white 取值）：调用方未传 themeTokens 时使用，
+ * 保证向后兼容（旧页面不传 themeTokens 也能正常渲染）。
+ */
+const FALLBACK_TOKENS = {
+  smooth: false,
+  areaGradient: false,
+  expenseColor: '#EF4444',
+  incomeColor: '#10B981',
+  balanceColor: '#3B82F6',
+  areaStartColor: 'rgba(59,130,246,0.0)',
+  areaEndColor: 'rgba(59,130,246,0.0)',
+  gridLineColor: '#F0F2F5',
+  axisTextColor: '#9CA3AF',
+  tooltipBg: '#FFFFFF',
+  tooltipText: '#111827',
+}
+
 export default {
   name: 'EChartBox',
   props: {
     option: { type: Object, required: true },
     height: { type: String, default: '240px' },
     className: { type: String, default: '' },
+    /** Phase 6A：主题 chart Token 对象（themeStore.chartTokens），切换主题时重绘 */
+    themeTokens: { type: Object, default: null },
   },
   setup(props) {
     const instance = getCurrentInstance()
@@ -75,6 +96,13 @@ export default {
     const cls = computed(() => ('echart-box' + (props.className ? ' ' + props.className : '')))
     const canvasCls = 'ec-chart-canvas'
     const boxStyle = computed(() => ({ height: props.height || '240px', width: '100%' }))
+
+    /** 取当前生效 token（未传 prop 用兜底） */
+    function tokens() {
+      return (props.themeTokens && Object.keys(props.themeTokens).length > 0)
+        ? props.themeTokens
+        : FALLBACK_TOKENS
+    }
 
     function getPixelRatio() {
       try {
@@ -114,9 +142,15 @@ export default {
       })
     }
 
-    /** 合并 tooltip 兜底配置：强制 richText 渲染模式（小程序无 DOM，html 模式无法显示） */
+    /**
+     * 合并 tooltip / 主题兜底配置：
+     * - 强制 richText 渲染模式（小程序无 DOM，html 模式无法显示）；
+     * - 未显式提供 tooltip 背景 / 文字色时按当前 themeTokens 注入；
+     * - 折线/柱状图注入 grid containLabel 平衡上下。
+     */
     function normalizeOption(opt) {
       if (!opt) return opt
+      const tk = tokens()
       const out = Object.assign({}, opt)
       // 饼图/环形图无 grid，不注入 grid；折线/柱状图注入 containLabel 平衡上下
       const hasGrid = out.xAxis || out.yAxis
@@ -125,12 +159,16 @@ export default {
       } else if (hasGrid && out.grid) {
         out.grid = Object.assign({ containLabel: true }, out.grid)
       }
-      // 注入 tooltip 兜底
-      out.tooltip = Object.assign({
+      // 注入 tooltip 兜底：强制 richText，未指定背景/文字色时跟随主题
+      const baseTip = {
         show: true,
         renderMode: 'richText',
         confine: true,
-      }, out.tooltip || {})
+      }
+      const tip = Object.assign(baseTip, out.tooltip || {})
+      if (tip && tip.show && !tip.backgroundColor) tip.backgroundColor = tk.tooltipBg
+      if (tip && tip.show && !tip.textStyle) tip.textStyle = { color: tk.tooltipText, fontSize: 12 }
+      out.tooltip = tip
       return out
     }
 
@@ -193,14 +231,10 @@ export default {
     function toZrCoords(e) {
       const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0])
       if (!t) return null
-      // 优先 canvas 原生相对坐标
       if (typeof t.x === 'number' && typeof t.y === 'number') {
         return { zrX: t.x, zrY: t.y }
       }
-      // 兜底：clientX/Y - 画布左上角
       try {
-        const rect = (typeof wx !== 'undefined' && wx.createSelectorQuery) ? null : null
-        // canvas 撑满容器且容器在页面左上区域，clientX/Y 近似等于画布内坐标
         return { zrX: t.clientX, zrY: t.clientY }
       } catch (e2) {
         return null
@@ -244,9 +278,16 @@ export default {
       if (chart) { chart.dispose(); chart = null; wxCanvas = null }
     })
 
+    // option 变化（数据刷新）安全重绘
     watch(() => props.option, (val) => {
       if (!chart || !val) return
       try { chart.setOption(normalizeOption(val), true) } catch (e) {}
+    }, { deep: true })
+
+    // Phase 6A：主题 Token 变化（切换主题）-> 立即安全重绘，保留 richText + 触摸 Tooltip
+    watch(() => props.themeTokens, (val) => {
+      if (!chart || !props.option) return
+      try { chart.setOption(normalizeOption(props.option), true) } catch (e) {}
     }, { deep: true })
 
     return {

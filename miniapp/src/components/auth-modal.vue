@@ -175,7 +175,7 @@ export default {
 <style scoped>
 .am-sheet {
   width: 100%; max-width: 380px;
-  background: #FFFFFF;
+  background: var(--xzb-bg-card);
   border-radius: 14px;
   padding: 16px;
   max-height: 84vh;
@@ -183,19 +183,19 @@ export default {
   box-shadow: 0 8px 28px rgba(17,24,39,.12);
 }
 .am-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.am-title { font-size: 15px; font-weight: 700; color: #111827; }
+.am-title { font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); }
 .am-close {
   width: 28px; height: 28px; border-radius: 8px;
-  background: #F7F8FA; color: #6B7280;
+  background: var(--xzb-bg-page); color: var(--xzb-text-secondary);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; font-size: 12px;
 }
-.am-close:active { background: #EAEDF2; }
+.am-close:active { background: var(--xzb-border); }
 
 /* Tab 切换（与分类管理 cm-seg 同构） */
 .am-seg {
   display: flex;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
   border-radius: 10px;
   overflow: hidden;
   margin-bottom: 14px;
@@ -205,36 +205,36 @@ export default {
   text-align: center;
   padding: 8px 0;
   font-size: 13px;
-  color: #6B7280;
+  color: var(--xzb-text-secondary);
   cursor: pointer;
 }
 .am-seg-item.is-active {
-  background: #FFFFFF;
-  color: #2563EB;
+  background: var(--xzb-bg-card);
+  color: var(--xzb-primary);
   font-weight: 600;
   border-radius: 10px;
 }
 
 .am-form { display: flex; flex-direction: column; gap: 10px; }
 .am-field { display: flex; flex-direction: column; gap: 4px; }
-.am-label { font-size: 12px; color: #6B7280; }
-.am-opt { color: #9CA3AF; font-size: 11px; }
-.am-req { color: #EF4444; font-size: 11px; }
+.am-label { font-size: 12px; color: var(--xzb-text-secondary); }
+.am-opt { color: var(--xzb-text-muted); font-size: 11px; }
+.am-req { color: var(--xzb-expense-card-text, #EF4444); font-size: 11px; }
 .am-input {
   font-size: 14px;
-  color: #111827;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  color: var(--xzb-text-primary);
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
   border-radius: 8px;
   padding: 9px 12px;
   outline: none;
 }
-.am-input:focus { border-color: #2563EB; }
+.am-input:focus { border-color: var(--xzb-primary); }
 
 .am-error {
   font-size: 12px;
-  color: #EF4444;
-  background: #FEF2F2;
+  color: var(--xzb-expense-card-text, #EF4444);
+  background: var(--xzb-expense-card-bg);
   border-radius: 8px;
   padding: 8px 10px;
   line-height: 1.4;
@@ -244,19 +244,19 @@ export default {
   margin-top: 4px;
   padding: 11px;
   text-align: center;
-  background: #2563EB;
-  color: #FFFFFF;
+  background: var(--xzb-primary);
+  color: var(--xzb-bg-card);
   font-size: 14px;
   font-weight: 600;
   border-radius: 10px;
   cursor: pointer;
 }
-.am-submit:active { background: #1D4ED8; }
+.am-submit:active { background: var(--xzb-primary-text); }
 .am-submit.is-busy { opacity: 0.7; pointer-events: none; }
 
 .am-tip {
   font-size: 11px;
-  color: #9CA3AF;
+  color: var(--xzb-text-muted);
   line-height: 1.5;
   text-align: center;
   padding: 0 4px 2px;
@@ -266,27 +266,27 @@ export default {
 .am-account {
   display: flex; align-items: center; gap: 12px;
   padding: 14px;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
   border-radius: 12px;
   margin-bottom: 12px;
 }
 .am-account-avatar {
   width: 44px; height: 44px; border-radius: 50%;
-  background: #2563EB; color: #fff;
+  background: var(--xzb-primary); color: #fff;
   display: flex; align-items: center; justify-content: center;
   font-size: 18px; font-weight: 700;
   flex-shrink: 0;
 }
 .am-account-info { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.am-account-name { font-size: 15px; font-weight: 700; color: #111827; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.am-account-sub { font-size: 12px; color: #6B7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.am-account-tag { font-size: 11px; color: #2563EB; background: #EFF6FF; padding: 2px 8px; border-radius: 8px; align-self: flex-start; margin-top: 2px; }
+.am-account-name { font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-account-sub { font-size: 12px; color: var(--xzb-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-account-tag { font-size: 11px; color: var(--xzb-primary); background: var(--xzb-primary-bg); padding: 2px 8px; border-radius: 8px; align-self: flex-start; margin-top: 2px; }
 .am-actions { display: flex; flex-direction: column; gap: 8px; }
 .am-logout {
   padding: 10px;
   text-align: center;
-  background: #FEF2F2;
-  color: #EF4444;
+  background: var(--xzb-expense-card-bg);
+  color: var(--xzb-expense-card-text, #EF4444);
   font-size: 13px;
   font-weight: 600;
   border-radius: 8px;

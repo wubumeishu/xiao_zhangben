@@ -5,7 +5,7 @@
   手机端：顶部切换 + 4 列分类网格 + 底部工具条 + 数字键盘
 -->
 <template>
-  <view class="add-page" :class="{ 'in-drawer': inDrawer }">
+  <view class="add-page" :class="{ 'in-drawer': inDrawer, [themeStore.themeClass]: true }">
     <!-- 独立路由页：固定顶栏（状态栏 + 胶囊避让 + 返回 + 标题） -->
     <view v-if="!inDrawer" class="add-nav" :style="{ paddingTop: navMetrics.statusBarHeight + 'px' }">
       <view class="add-nav-bar" :style="{ height: navMetrics.navBarHeight + 'px' }">
@@ -24,7 +24,7 @@
         :key="t.key"
         class="type-seg-item"
         :class="{ 'is-active': form.type === t.key }"
-        :style="form.type === t.key ? { background: t.color, color: '#FFFFFF', borderColor: t.color } : { color: t.color, borderColor: '#EAEDF2' }"
+        :style="form.type === t.key ? typeActiveStyle(t.key) : { color: typeColor(t.key), borderColor: 'var(--xzb-border)' }"
         @click="onTypeChange(t.key)"
       >
         <text>{{ t.label }}</text>
@@ -166,11 +166,11 @@
             :value="form.date"
             @change="onDatePick"
           >
-            <text style="font-size: 22px; font-weight: 700; color: #111827;">{{ form.date }}</text>
+            <text style="font-size: 22px; font-weight: 700; color: var(--xzb-text-primary);">{{ form.date }}</text>
           </picker>
         </view>
         <view class="mini-sheet-item" @click="form.date = todayStr(); showDatePicker = false">
-          <text style="color: #2563EB; font-size: 13px;">今天</text>
+          <text style="color: var(--xzb-primary); font-size: 13px;">今天</text>
         </view>
       </view>
     </view>
@@ -185,14 +185,14 @@
             :value="form.time || '00:00'"
             @change="onTimePick"
           >
-            <text style="font-size: 22px; font-weight: 700; color: #111827;">{{ form.time || 'HH:mm' }}</text>
+            <text style="font-size: 22px; font-weight: 700; color: var(--xzb-text-primary);">{{ form.time || 'HH:mm' }}</text>
           </picker>
         </view>
         <view class="mini-sheet-item" @click="form.time = nowLocalTime(); showTimePicker = false">
-          <text style="color: #2563EB; font-size: 13px;">当前时间</text>
+          <text style="color: var(--xzb-primary); font-size: 13px;">当前时间</text>
         </view>
         <view class="mini-sheet-item" @click="form.time = ''; showTimePicker = false">
-          <text style="color: #9CA3AF; font-size: 13px;">不指定具体时间</text>
+          <text style="color: var(--xzb-text-muted); font-size: 13px;">不指定具体时间</text>
         </view>
       </view>
     </view>
@@ -202,6 +202,7 @@
 <script>
 import { ref, computed, onMounted } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { useThemeStore } from '../../store/theme.js'
 import { todayLocalDate, nowLocalTime, composeOccurredAt } from '../../utils/datetime.js'
 import { getNavBarMetrics } from '../../utils/compat.js'
 
@@ -213,10 +214,21 @@ export default {
   },
   emits: ['saved'],
   setup(props, { emit }) {
+    const themeStore = useThemeStore()
     const navMetrics = getNavBarMetrics()
     function goBack() {
       if (props.inDrawer) { emit('saved'); return }
       uni.navigateBack()
+    }
+    // Phase 6A：类型切换配色跟随主题（支出/收入/转账），未选中态边框走主题变量
+    function typeColor(key) {
+      if (key === 'expense') return themeStore.chartTokens.expenseColor
+      if (key === 'income') return themeStore.chartTokens.incomeColor
+      return themeStore.chartTokens.balanceColor
+    }
+    function typeActiveStyle(key) {
+      const c = typeColor(key)
+      return { background: c, color: '#FFFFFF', borderColor: c }
     }
     const store = useLedgerStore()
     // 独立路由页：确保 store + db 初始化（路由页不继承主壳 init）
@@ -274,8 +286,7 @@ export default {
     }
 
     function catIconStyle(c) {
-      return {
-      navMetrics, goBack, background: c.color + '18', color: c.color }
+      return { background: c.color + '18', color: c.color }
     }
 
     function onTypeChange(key) {
@@ -381,7 +392,7 @@ export default {
     }
 
     return {
-      navMetrics, goBack,
+      navMetrics, goBack, themeStore, typeActiveStyle, typeColor,
       typeOptions, amountRaw, form, displayAmount,
       filteredCategories, accounts, accountNames,
       onTypeChange, onSyncToggle, onTransferFromPick, onTransferToPick,
@@ -401,7 +412,7 @@ export default {
   flex-direction: column;
   overflow: hidden;
   box-sizing: border-box;
-  background: #F7F8FA;
+  background: var(--xzb-bg-page);
   font-variant-numeric: tabular-nums;
 }
 /* 抽屉模式（PC 端）：不锁 100vh，跟随抽屉高度 */
@@ -413,7 +424,7 @@ export default {
 /* ===== 自定义顶栏（状态栏 + 胶囊避让 + 返回 + 标题） ===== */
 .add-nav {
   flex-shrink: 0;
-  background: #FFFFFF;
+  background: var(--xzb-nav-bg);
   box-sizing: border-box;
 }
 .add-nav-bar {
@@ -432,9 +443,9 @@ export default {
   padding: 6px 10px 6px 4px;
   z-index: 2;
 }
-.add-nav-back-arrow { font-size: 16px; color: #111827; }
-.add-nav-back-label { font-size: 13px; color: #111827; }
-.add-nav-back:active { background: #F7F8FA; border-radius: 8px; }
+.add-nav-back-arrow { font-size: 16px; color: var(--xzb-text-primary); }
+.add-nav-back-label { font-size: 13px; color: var(--xzb-text-primary); }
+.add-nav-back:active { background: var(--xzb-bg-subtle); border-radius: var(--xzb-radius-btn); }
 .add-nav-title {
   position: absolute;
   left: 50%;
@@ -443,36 +454,37 @@ export default {
   white-space: nowrap;
   font-size: 16px;
   font-weight: 600;
-  color: #111827;
+  color: var(--xzb-text-primary);
 }
 
 .type-seg {
   display: flex; gap: 8px;
   padding: 10px 16px 8px;
-  background: #FFFFFF;
-  border-bottom: 1px solid #EAEDF2;
+  background: var(--xzb-nav-bg);
+  border-bottom: 1px solid var(--xzb-border);
   flex-shrink: 0;
 }
 .type-seg-item {
   flex: 1; text-align: center;
-  padding: 8px 0; border-radius: 8px;
+  padding: 8px 0; border-radius: var(--xzb-radius-btn);
   font-size: 14px; font-weight: 600;
   cursor: pointer;
   transition: all 0.15s;
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
+  background: var(--xzb-bg-card);
+  border: 1px solid var(--xzb-border);
+  box-shadow: var(--xzb-shadow-card);
 }
 /* 选中态颜色由模板内联 :style 按类型绑定（支出红/收入绿/转账蓝） */
 
 .amount-display {
   display: flex; align-items: baseline; justify-content: center;
   padding: 12px 16px 10px;
-  background: #FFFFFF;
+  background: var(--xzb-nav-bg);
   flex-shrink: 0;
 }
-.amount-symbol { font-size: 22px; color: #6B7280; font-weight: 600; }
+.amount-symbol { font-size: 22px; color: var(--xzb-text-secondary); font-weight: 600; }
 .amount-value {
-  font-size: 40px; font-weight: 700; color: #111827;
+  font-size: 40px; font-weight: 700; color: var(--xzb-text-primary);
   margin-left: 4px;
   font-variant-numeric: tabular-nums;
 }
@@ -480,11 +492,11 @@ export default {
 .sync-row {
   display: flex; align-items: center; justify-content: space-between;
   padding: 10px 16px;
-  background: #FFFFFF;
-  border-top: 1px solid #EAEDF2;
+  background: var(--xzb-nav-bg);
+  border-top: 1px solid var(--xzb-border);
 }
 .sync-row-left { display: flex; flex-direction: column; gap: 3px; }
-.sync-label { font-size: 13px; color: #374151; font-weight: 500; }
+.sync-label { font-size: 13px; color: var(--xzb-text-primary); font-weight: 500; }
 .sync-hint { font-size: 11px; color: #F59E0B; }
 
 .cat-grid {
@@ -492,8 +504,8 @@ export default {
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
   padding: 14px 16px;
-  background: #FFFFFF;
-  border-top: 1px solid #EAEDF2;
+  background: var(--xzb-bg-card);
+  border-top: 1px solid var(--xzb-border);
   max-height: 200px;
   overflow-y: auto;
 }
@@ -503,58 +515,58 @@ export default {
   cursor: pointer;
   border: 2px solid transparent;
 }
-.cat-cell:active { background: #F7F8FA; }
-.cat-cell.is-selected { border-color: #2563EB; background: #EFF6FF; }
+.cat-cell:active { background: var(--xzb-bg-subtle); }
+.cat-cell.is-selected { border-color: var(--xzb-primary); background: var(--xzb-primary-bg); }
 .cat-cell-icon {
   width: 36px; height: 36px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   font-size: 17px;
 }
-.cat-cell-name { font-size: 11px; color: #6B7280; }
-.cat-cell.is-selected .cat-cell-name { color: #1D4ED8; font-weight: 600; }
+.cat-cell-name { font-size: 11px; color: var(--xzb-text-secondary); }
+.cat-cell.is-selected .cat-cell-name { color: var(--xzb-primary-text); font-weight: 600; }
 
 .transfer-rows {
   display: flex; flex-direction: column; gap: 8px;
   padding: 12px 16px;
-  background: #FFFFFF;
-  border-top: 1px solid #EAEDF2;
+  background: var(--xzb-bg-card);
+  border-top: 1px solid var(--xzb-border);
 }
 .tr-row { display: flex; align-items: center; gap: 10px; }
-.tr-label { font-size: 13px; color: #6B7280; width: 20px; }
+.tr-label { font-size: 13px; color: var(--xzb-text-secondary); width: 20px; }
 .tr-picker {
   flex: 1;
   display: flex; align-items: center; justify-content: space-between;
   padding: 9px 12px;
-  background: #F7F8FA;
-  border: 1px solid #EAEDF2;
-  border-radius: 8px;
+  background: var(--xzb-bg-subtle);
+  border: 1px solid var(--xzb-border);
+  border-radius: var(--xzb-radius-btn);
   cursor: pointer;
 }
-.tr-picker-text { font-size: 13px; color: #111827; }
-.tr-picker .is-placeholder { color: #9CA3AF; }
-.tr-picker-arrow { font-size: 10px; color: #9CA3AF; }
+.tr-picker-text { font-size: 13px; color: var(--xzb-text-primary); }
+.tr-picker .is-placeholder { color: var(--xzb-text-muted); }
+.tr-picker-arrow { font-size: 10px; color: var(--xzb-text-muted); }
 
 .meta-rows {
   display: flex; flex-direction: column;
-  background: #FFFFFF;
-  border-top: 1px solid #EAEDF2;
+  background: var(--xzb-bg-card);
+  border-top: 1px solid var(--xzb-border);
 }
 .meta-row {
   display: flex; align-items: center;
   padding: 11px 16px;
-  border-bottom: 1px solid #F7F8FA;
+  border-bottom: 1px solid var(--xzb-bg-subtle);
   gap: 10px;
 }
 .meta-row:last-child { border-bottom: none; }
-.meta-label { font-size: 13px; color: #6B7280; width: 36px; flex-shrink: 0; }
-.meta-value { font-size: 13px; color: #111827; flex: 1; }
-.meta-value.is-placeholder { color: #9CA3AF; }
-.meta-arrow { font-size: 14px; color: #D1D5DB; }
+.meta-label { font-size: 13px; color: var(--xzb-text-secondary); width: 36px; flex-shrink: 0; }
+.meta-value { font-size: 13px; color: var(--xzb-text-primary); flex: 1; }
+.meta-value.is-placeholder { color: var(--xzb-text-muted); }
+.meta-arrow { font-size: 14px; color: var(--xzb-text-muted); }
 .meta-input {
-  flex: 1; font-size: 13px; color: #111827;
+  flex: 1; font-size: 13px; color: var(--xzb-text-primary);
   background: transparent; border: none;
 }
-.meta-input-ph { color: #D1D5DB; font-size: 13px; }
+.meta-input-ph { color: var(--xzb-text-muted); font-size: 13px; }
 
 .add-scroll {
   flex: 1;
@@ -567,8 +579,8 @@ export default {
   flex-shrink: 0;
   box-sizing: border-box;
   padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
-  background: #F5F7FA;
-  border-top: 1px solid #EAEDF2;
+  background: var(--xzb-kbd-bg);
+  border-top: 1px solid var(--xzb-border);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -582,29 +594,32 @@ export default {
   min-height: 44px;
   max-height: 48px;
   display: flex; align-items: center; justify-content: center;
-  background: #F7F8FA;
-  border-radius: 10px;
-  font-size: 18px; font-weight: 600; color: #111827;
+  background: var(--xzb-kbd-key-bg);
+  border-radius: var(--xzb-radius-card);
+  box-shadow: var(--xzb-kbd-key-shadow);
+  font-size: 18px; font-weight: 600; color: var(--xzb-text-primary);
   cursor: pointer;
   user-select: none;
 }
-.calc-key:active { background: #EAEDF2; }
+.calc-key:active { background: var(--xzb-bg-subtle); }
 .calc-key.is-action {
-  background: #FFFFFF;
-  border: 1px solid #EAEDF2;
-  color: #6B7280;
+  background: var(--xzb-kbd-key-bg);
+  border: 1px solid var(--xzb-border);
+  color: var(--xzb-text-secondary);
   font-size: 17px;
+  box-shadow: var(--xzb-kbd-key-shadow);
 }
 .calc-key.is-save {
-  background: #2563EB;
+  background: var(--xzb-kbd-confirm-bg);
   color: #FFFFFF;
   font-size: 15px;
   font-weight: 700;
   grid-column: span 2;
+  box-shadow: var(--xzb-kbd-key-shadow);
 }
-.calc-key.is-save:active { background: #1D4ED8; }
+.calc-key.is-save:active { filter: brightness(0.92); }
 /* 保存不可用时置灰 */
-.calc-key.is-save.is-disabled { background: #D1D5DB; cursor: not-allowed; }
+.calc-key.is-save.is-disabled { background: var(--xzb-text-muted); cursor: not-allowed; }
 
 .mini-sheet-backdrop {
   position: fixed; inset: 0; z-index: 300;
@@ -613,22 +628,23 @@ export default {
 }
 .mini-sheet {
   width: 100%;
-  background: #FFFFFF;
+  background: var(--xzb-bg-card);
   border-radius: 16px 16px 0 0;
+  box-shadow: var(--xzb-shadow-card);
   padding: 14px;
   max-height: 60vh;
   overflow-y: auto;
 }
-.mini-sheet-title { font-size: 14px; font-weight: 700; color: #111827; margin-bottom: 10px; }
+.mini-sheet-title { font-size: 14px; font-weight: 700; color: var(--xzb-text-primary); margin-bottom: 10px; }
 .mini-sheet-item {
   display: flex; align-items: center; justify-content: space-between;
   padding: 11px 12px;
-  border-radius: 8px;
+  border-radius: var(--xzb-radius-btn);
   cursor: pointer;
-  font-size: 14px; color: #111827;
+  font-size: 14px; color: var(--xzb-text-primary);
 }
-.mini-sheet-item:active { background: #F7F8FA; }
-.mini-sheet-item.is-active { background: #EFF6FF; }
-.mini-sheet-check { color: #2563EB; font-weight: 700; }
+.mini-sheet-item:active { background: var(--xzb-bg-subtle); }
+.mini-sheet-item.is-active { background: var(--xzb-primary-bg); }
+.mini-sheet-check { color: var(--xzb-primary); font-weight: 700; }
 .date-pick-row { justify-content: center; padding: 14px; }
 </style>
