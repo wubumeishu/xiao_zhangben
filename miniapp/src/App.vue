@@ -53,7 +53,7 @@ page {
  * 默认 = pure-white（根节点未挂 .theme-* 类时的兜底，与 pure-white 取值一致）
  * 页面根节点绑定 :class="themeStore.themeClass" 覆盖到对应主题
  * ===================================================================== */
-.theme-pure-white, :root {
+page, .theme-pure-white {
   /* 基础层 */
   --xzb-bg-page: #F7F8FA;
   --xzb-bg-card: #FFFFFF;

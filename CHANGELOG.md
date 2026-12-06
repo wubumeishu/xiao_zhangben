@@ -4,6 +4,37 @@
 
 ---
 
+## 2026-12-07 · Phase 6A 真机修复：setNavigationBarColor frontColor / chartTokens undefined / WXSS 变量未生效
+对应 commit：（本条）
+
+> 修复微信小程序开发者工具实测 Phase 6A（26af75c）暴露的 3 个运行时与样式缺陷；仍在 `miniapp/` 内，`client/` `server/` `admin/` 零污染。
+
+### 问题 1：`setNavigationBarColor:fail invalid frontColor "#111827"`
+- 根因：`wx.setNavigationBarColor` 的 `frontColor` 只允许 `#000000` / `#ffffff`，旧 `themes.js` 两套主题 frontColor 误用 `#111827`。
+- 修复：`themes.js` 两套浅色主题 `navBar.frontColor` → `#000000`；`store/theme.js` `applyNativeNavBar()` 新增 `normalizeFrontColor()` 白名单归一（非 `#ffffff` 一律 `#000000`），并对 `uni.setBackgroundColor` / `uni.setNavigationBarColor` 各加 `fail:()=>{}` + 独立 try/catch，自定义导航栏页 / 未就绪阶段不抛未捕获异常。
+
+### 问题 2：`Cannot read property axisTextColor / expenseColor of undefined`
+- 根因：`overview` / `reports` 写 `const tk = themeStore.chartTokens` 后用 `tk.value.X`。但 setup 型 Pinia store 上 `themeStore.chartTokens` 是**已自动解包的普通对象**，`tk.value` 为 `undefined` → 图表 computed 抛错、概览金额只剩 `¥`。
+- 修复：两页 `tk` 改为 `computed(() => themeStore.chartTokens)`，`tk.value` 即 token 对象，全部 `tk.value.X` 调用点不变即恢复；`themes.js` 新增 `FALLBACK_CHART_TOKENS` 并加固 `getChartTokens(id)`（注册表 / chart 缺失仍返回完整 11 字段非空对象）。全仓无残留 `themeStore.chartTokens.value` 写法（add 页本就用 `themeStore.chartTokens.expenseColor` 正确解包）。
+
+### 问题 3：小程序端 `--xzb-*` CSS 变量未生效（卡片无背景/边框/阴影、+ 按钮透明）
+- 根因：`App.vue` 默认变量块写 `.theme-pure-white, :root`，但微信小程序无 HTML `:root`，编译后 `:root` 被丢弃 → 未挂 `.theme-*` 类的页面 `--xzb-*` 全为 undefined，`var(--xzb-*)` 回退 `initial`（透明）。
+- 修复：选择器改 `page, .theme-pure-white`（`page` 为小程序文档根，变量向全树下级联），`.theme-minimalist` 保持独立块；`<style>` 无 scoped。FAB / TabBar / 指标卡关键 `var(--xzb-*)` 补内联 fallback（`#2563EB` / `#FFFFFF` / `#F7F8FA`），即便级联断裂也不透明。
+
+### ESLint 实质缺陷
+- 修 `conflict-modal.vue` `no-dupe-keys`（`FIELD_LABELS` 重复 `category_id`）；`echart-box.vue` 主题 watch 未用 `val` 告警（显式引用新值 + null 守卫）。其余 38 条 warning 均为历史 unused-var，无逻辑错误，不在本门禁。
+
+### 验收
+- `pnpm lint` exit 0（0 error / 38 warning，无 `no-dupe-keys` / 无 echart 未用参数）；`pnpm build:mp-weixin` exit 0。
+- 主包 **913.1 KB < 1800 KB**、分包 `pages-tools` **16.3 KB < 2048 KB**；无裸 Node `require`。
+- `var(--xzb-*)` 核对：源码 772 处引用 / 32 个独立变量名，100% 在 `App.vue` 定义；编译 `app.wxss` 含 `page,.theme-pure-white`（37 变量）+ `.theme-minimalist`（37 变量），全仓 0 处 `:root`。
+- `git diff backup-before-mp-weixin -- client/` 仍 0 行（server/ admin/ 同 0 行）。
+
+---
+
+
+---
+
 ## 2026-12-07 · Phase 6A：可扩展多主题引擎（纯白大圆角 + 简约）+ ESLint no-undef 门禁
 
 对应 commit：（本条）

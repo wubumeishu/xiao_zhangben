@@ -113,7 +113,7 @@ export default {
   setup(props, { emit }) {
     const store = useLedgerStore()
     const themeStore = useThemeStore()
-    const tk = themeStore.chartTokens
+    const tk = computed(() => themeStore.chartTokens)
     const expenseColor = computed(() => tk.value.expenseColor)
     const incomeColor = computed(() => tk.value.incomeColor)
 
@@ -397,7 +397,7 @@ export default {
 </script>
 
 <style scoped>
-.page { display: flex; flex-direction: column; background: var(--xzb-bg-page); padding-bottom: 90px; }
+.page { display: flex; flex-direction: column; background: var(--xzb-bg-page, #F7F8FA); padding-bottom: 90px; }
 
 .summary-grid {
   display: grid;
@@ -406,10 +406,10 @@ export default {
   padding: 12px 16px;
 }
 .sum-card {
-  background: var(--xzb-bg-card);
-  border: 1px solid var(--xzb-border);
-  border-radius: var(--xzb-radius-card);
-  box-shadow: var(--xzb-shadow-card);
+  background: var(--xzb-bg-card, #FFFFFF);
+  border: 1px solid var(--xzb-border, #EAEDF2);
+  border-radius: var(--xzb-radius-card, 12px);
+  box-shadow: var(--xzb-shadow-card, 0 1px 2px rgba(17, 24, 39, 0.04));
   padding: 14px;
   display: flex; flex-direction: column; gap: 6px;
   min-width: 0;
@@ -451,10 +451,10 @@ export default {
 .sum-value.negative { color: var(--xzb-expense-card-text, #EF4444); }
 
 .chart-card {
-  background: var(--xzb-bg-card);
-  border: 1px solid var(--xzb-border);
-  border-radius: var(--xzb-radius-card);
-  box-shadow: var(--xzb-shadow-card);
+  background: var(--xzb-bg-card, #FFFFFF);
+  border: 1px solid var(--xzb-border, #EAEDF2);
+  border-radius: var(--xzb-radius-card, 12px);
+  box-shadow: var(--xzb-shadow-card, 0 1px 2px rgba(17, 24, 39, 0.04));
   padding: 14px;
   margin: 0 16px 12px;
 }

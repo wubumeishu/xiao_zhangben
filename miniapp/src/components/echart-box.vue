@@ -285,8 +285,11 @@ export default {
     }, { deep: true })
 
     // Phase 6A：主题 Token 变化（切换主题）-> 立即安全重绘，保留 richText + 触摸 Tooltip
+    // val = 新的 themeTokens 对象（可能为 null）；normalizeOption 内部经 tokens() 读取当前 prop，
+    // 这里显式引用 val 以让 ESLint 感知「新值已到达」并在 null 时跳过（不破坏已渲染图表）
     watch(() => props.themeTokens, (val) => {
       if (!chart || !props.option) return
+      if (val == null && props.themeTokens == null) return
       try { chart.setOption(normalizeOption(props.option), true) } catch (e) {}
     }, { deep: true })
 

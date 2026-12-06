@@ -40,15 +40,30 @@ export const useThemeStore = defineStore('theme', () => {
     try { kvSet(KEY, String(id)) } catch (e) {}
   }
 
+  /** 归一化 frontColor：微信 setNavigationBarColor 只接受 #000000 / #ffffff（严格小写 6 位十六进制）。
+      非白名单值一律兜底 #000000，避免 "fail invalid frontColor" 报错。 */
+  function normalizeFrontColor(c) {
+    if (c === '#ffffff' || c === '#FFFFFF' || c === '#fff') return '#ffffff'
+    return '#000000'
+  }
+
   /** 应用主题到原生导航栏（原生顶栏分包页同步）：读当前主题 navBar frontColor / backgroundColor。 */
   function applyNativeNavBar() {
     const nav = currentTheme.value.navBar
     if (!nav) return
     try {
-      if (typeof uni !== 'undefined' && uni.setBackgroundColor) uni.setBackgroundColor({ color: nav.backgroundColor })
-      if (typeof uni !== 'undefined' && uni.setNavigationBarColor) {
-        uni.setNavigationBarColor({ frontColor: nav.frontColor, backgroundColor: nav.backgroundColor })
-      }
+      const frontColor = normalizeFrontColor(nav.frontColor)
+      const bg = nav.backgroundColor || '#FFFFFF'
+      try {
+        if (typeof uni !== 'undefined' && uni.setBackgroundColor) {
+          uni.setBackgroundColor({ color: bg, fail: function () {} })
+        }
+      } catch (e) { /* ignore */ }
+      try {
+        if (typeof uni !== 'undefined' && uni.setNavigationBarColor) {
+          uni.setNavigationBarColor({ frontColor: frontColor, backgroundColor: bg, fail: function () {} })
+        }
+      } catch (e) { /* 自定义导航栏页 / 未就绪阶段会抛，静默 */ }
     } catch (e) { /* ignore */ }
   }
 

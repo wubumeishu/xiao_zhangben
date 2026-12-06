@@ -728,8 +728,8 @@ export default {
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0;
   height: calc(68px + env(safe-area-inset-bottom, 0px));
-  background: var(--xzb-tabbar-bg);
-  border-top: 1px solid var(--xzb-border);
+  background: var(--xzb-tabbar-bg, #FFFFFF);
+  border-top: 1px solid var(--xzb-border, #EAEDF2);
   display: flex; align-items: stretch;
   z-index: 20;
   padding-bottom: env(safe-area-inset-bottom, 0);
@@ -779,10 +779,10 @@ export default {
 }
 .cta-fab {
   width: 48px; height: 48px; border-radius: 50%;
-  background: var(--xzb-fab-bg);
+  background: var(--xzb-fab-bg, #2563EB);
   margin-top: -18px;
   display: flex; align-items: center; justify-content: center;
-  box-shadow: var(--xzb-fab-shadow);
+  box-shadow: var(--xzb-fab-shadow, 0 4px 14px rgba(37, 99, 235, 0.35), 0 0 0 4px #FFFFFF);
 }
 .cta-fab-plus { font-size: 26px; color: #fff; font-weight: 700; line-height: 1; }
 

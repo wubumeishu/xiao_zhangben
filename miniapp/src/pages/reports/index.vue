@@ -123,7 +123,7 @@ export default {
   setup() {
     const store = useLedgerStore()
     const themeStore = useThemeStore()
-    const tk = themeStore.chartTokens
+    const tk = computed(() => themeStore.chartTokens)
     const period = ref('month')
     const catMode = ref('all')
     const expandedRank = ref(null)

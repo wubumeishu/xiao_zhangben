@@ -96,7 +96,7 @@ const FIELD_LABELS = {
   account_id: '账户', target_account_id: '目标账户', category_id: '分类',
   amount: '金额', affects_account: '同步余额', note: '备注', occurred_at: '时间',
   color: '颜色', sort_order: '排序',
-  category_id: '分类', period_month: '月份',
+  period_month: '月份',
 }
 
 export default {

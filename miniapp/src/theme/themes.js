@@ -48,7 +48,7 @@ export const THEMES = [
     name: '纯白大圆角',
     desc: '干净素雅：纯白指标卡 + 极细浅边框，简洁折线 / 柱图，干净平面键盘',
     previewColors: ['#FFFFFF', '#F7F8FA', '#2563EB', '#10B981'],
-    navBar: { frontColor: '#111827', backgroundColor: '#FFFFFF' },
+    navBar: { frontColor: '#000000', backgroundColor: '#FFFFFF' },
     chart: {
       smooth: false,
       areaGradient: false,
@@ -68,7 +68,7 @@ export const THEMES = [
     name: '简约',
     desc: '现代轻渐变：柔和浅灰画布 + 纯白大圆角弥散阴影卡，渐变指标卡 + 平滑曲线 + 虚线网格',
     previewColors: ['#F5F7FA', '#FF7A78', '#47D4A1', '#4E8CFF'],
-    navBar: { frontColor: '#111827', backgroundColor: '#F5F7FA' },
+    navBar: { frontColor: '#000000', backgroundColor: '#F5F7FA' },
     chart: {
       smooth: true,
       areaGradient: true,
@@ -101,20 +101,35 @@ export const THEME_IDS = THEMES.map((t) => t.id)
  * 取某主题的 chart Token（容错：未知 id 回退默认主题）。
  * 返回全新副本，避免调用方误改注册表。
  */
+/** 兜底完整 token（pure-white 取值）：注册表 / chart 缺失时永远返回非空完整对象，杜绝 undefined。 */
+export const FALLBACK_CHART_TOKENS = {
+  smooth: false,
+  areaGradient: false,
+  expenseColor: '#EF4444',
+  incomeColor: '#10B981',
+  balanceColor: '#3B82F6',
+  areaStartColor: 'rgba(59,130,246,0.0)',
+  areaEndColor: 'rgba(59,130,246,0.0)',
+  gridLineColor: '#F0F2F5',
+  axisTextColor: '#9CA3AF',
+  tooltipBg: '#FFFFFF',
+  tooltipText: '#111827',
+}
+
 export function getChartTokens(id) {
-  const t = THEME_MAP[id] || THEME_MAP[DEFAULT_THEME_ID]
+  const t = THEME_MAP[id] || THEME_MAP[DEFAULT_THEME_ID] || { chart: {} }
   const c = t.chart || {}
   return {
     smooth: !!c.smooth,
     areaGradient: !!c.areaGradient,
-    expenseColor: c.expenseColor || '#EF4444',
-    incomeColor: c.incomeColor || '#10B981',
-    balanceColor: c.balanceColor || '#3B82F6',
-    areaStartColor: c.areaStartColor || 'rgba(59,130,246,0.0)',
-    areaEndColor: c.areaEndColor || 'rgba(59,130,246,0.0)',
-    gridLineColor: c.gridLineColor || '#F0F2F5',
-    axisTextColor: c.axisTextColor || '#9CA3AF',
-    tooltipBg: c.tooltipBg || '#FFFFFF',
-    tooltipText: c.tooltipText || '#111827',
+    expenseColor: c.expenseColor || FALLBACK_CHART_TOKENS.expenseColor,
+    incomeColor: c.incomeColor || FALLBACK_CHART_TOKENS.incomeColor,
+    balanceColor: c.balanceColor || FALLBACK_CHART_TOKENS.balanceColor,
+    areaStartColor: c.areaStartColor || FALLBACK_CHART_TOKENS.areaStartColor,
+    areaEndColor: c.areaEndColor || FALLBACK_CHART_TOKENS.areaEndColor,
+    gridLineColor: c.gridLineColor || FALLBACK_CHART_TOKENS.gridLineColor,
+    axisTextColor: c.axisTextColor || FALLBACK_CHART_TOKENS.axisTextColor,
+    tooltipBg: c.tooltipBg || FALLBACK_CHART_TOKENS.tooltipBg,
+    tooltipText: c.tooltipText || FALLBACK_CHART_TOKENS.tooltipText,
   }
 }
