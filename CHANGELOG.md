@@ -4,6 +4,35 @@
 
 ---
 
+## 2026-12-07 · Phase 6A 对比度修复：minimalist 主题同色隐身 + 指标卡对齐 + 全仓按钮反白核对
+对应 commit：（本条）
+
+> 修复微信开发者工具实测 commit 8003f0f 在 `minimalist` 主题下暴露的「文字与背景同色隐身」；仍在 `miniapp/` 内，`client/` `server/` `admin/` 零污染。
+
+### 问题 1：实心主按钮蓝底蓝字隐身
+- 根因：`--xzb-primary-text` 被同时当作「浅蓝底上的蓝字」与「实心蓝底上的反白字」混用。`minimalist` 下 `--xzb-primary-text: #2D68FF`（深蓝）落在实心 `--xzb-primary`（#2D68FF）按钮上 = 蓝底蓝字，账户页「＋ 新建」、我的页「登录」等全仓实心主按钮文字全隐身。
+- 修复：`App.vue` 两套主题 `--xzb-primary-text` 统一 → `#FFFFFF`（实心主色反白专用）；新增 `--xzb-primary-soft-text`（纯白 `#2563EB` / 简约 `#2D68FF`，浅蓝底 `--xzb-primary-bg` 上的蓝字专用）。全仓扫描：所有 `background: var(--xzb-primary)` 实心按钮/标签文字统一 `var(--xzb-primary-text, #FFFFFF)`（accounts、mine、add 确认键、reports、budget、transactions、8 个弹窗组件、pages-tools 分包页全覆盖）；所有浅蓝底 `--xzb-primary-bg` 文字改 `var(--xzb-primary-soft-text)`（「编辑」按钮、勾选框、合并弹窗标签等）。
+
+### 问题 2：明细页「本月结余」白底白字隐身 + 2×2 对齐
+- 根因：`overview` 普通白卡「本月结余」金额沿用 `.sum-value.income/expense` 规则取 `var(--xzb-income-card-text)`（minimalist 下 = 白字），落在白卡上 = 白底白字；「净资产」被挂 `net-card` 渐变类，与左侧白卡不对称。
+- 修复：`overview` 模板「本月结余」改 `.sum-card.balance-card`、「净资产」改 `.sum-card.net-card-plain`；白底卡金额统一 `var(--xzb-text-primary)`（负值 `var(--xzb-expense-card-text, #EF4444)`），渐变卡文字仅作用于 `.sum-card.expense-card / .income-card`。2×2 视觉层级 = 顶行红/绿渐变卡（白字），第二行「本月结余 / 净资产」白底深字；通透蓝渐变净卡（`--xzb-net-card-bg`）专供 `pages/accounts` 顶部大号主卡。`pure-white` 下 4 卡均白底且文字清晰。
+
+### 问题 3：我的页底部「主题外观」防遮挡
+- 核查：「主题外观」卡片是 `.page-body` 末项，`.page-body` 底部留白 90px + 主壳 `pageHostStyle` 额外预留 `calc(68px + env(safe-area-inset-bottom))`（TabBar 高度 + iOS 安全区），滑到底部主题卡片完整露出、无裁切，无需改动。
+
+### 全仓对比度排查脚本
+- 一次脚本核对：纯白 / 简约各定义 38 个 `--xzb-*` 变量，源码 33 个被引用变量 **100% 在两套主题均有定义**（零拼写偏差 / 零未定义）；逐规则解析 background+color 同族冲突，确认「深蓝底 + 深蓝文字」「白底 + 白字」已清零（渐变卡白字、实心底白字均为可读组合）。编译 `app.wxss` 含 `page,.theme-pure-white` + `.theme-minimalist`（各 38 变量）、0 处 `:root`、`--xzb-primary-text: #FFFFFF` ×2。
+
+### 验收
+- `pnpm lint` exit 0（0 error / 38 warning）；`pnpm build:mp-weixin` exit 0。
+- 主包 **913.5 KB < 1800 KB**、分包 `pages-tools` **16.3 KB < 2048 KB**；无裸 Node `require`。
+- `git diff backup-before-mp-weixin -- client/` 仍 0 行（server/ admin/ 同 0 行）。
+
+---
+
+
+---
+
 ## 2026-12-07 · Phase 6A 真机修复：setNavigationBarColor frontColor / chartTokens undefined / WXSS 变量未生效
 对应 commit：（本条）
 

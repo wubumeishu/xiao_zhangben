@@ -68,7 +68,8 @@ page, .theme-pure-white {
   /* 品牌与导航层 */
   --xzb-primary: #2563EB;
   --xzb-primary-bg: #EFF6FF;
-  --xzb-primary-text: #1D4ED8;
+  --xzb-primary-text: #FFFFFF;
+  --xzb-primary-soft-text: #2563EB;
   --xzb-nav-bg: #FFFFFF;
   --xzb-tabbar-bg: #FFFFFF;
   --xzb-fab-bg: #2563EB;
@@ -114,7 +115,8 @@ page, .theme-pure-white {
   /* 品牌与导航层 */
   --xzb-primary: #2D68FF;
   --xzb-primary-bg: #EAF1FF;
-  --xzb-primary-text: #2D68FF;
+  --xzb-primary-text: #FFFFFF;
+  --xzb-primary-soft-text: #2D68FF;
   --xzb-nav-bg: #F5F7FA;
   --xzb-tabbar-bg: #FFFFFF;
   --xzb-fab-bg: #2D68FF;

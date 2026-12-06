@@ -327,7 +327,7 @@ export default {
 }
 .lm-btn-primary {
   background: var(--xzb-primary);
-  color: var(--xzb-bg-card);
+  color: var(--xzb-primary-text, #FFFFFF);
   border: none;
   font-weight: 600;
 }

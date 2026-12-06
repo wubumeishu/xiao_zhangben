@@ -322,7 +322,8 @@ export default {
 .backup-mode-title { display: block; font-size: 12px; font-weight: 700; color: var(--xzb-text-primary); margin-bottom: 8px; }
 .backup-opt { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-btn); margin-bottom: 8px; }
 .backup-opt.is-on { border-color: var(--xzb-primary); background: var(--xzb-primary-bg); }
-.bcb { width: 16px; height: 16px; flex-shrink: 0; border: 1.5px solid var(--xzb-border); border-radius: 4px; background: var(--xzb-bg-card); display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--xzb-primary-text); }
+.bcb { width: 16px; height: 16px; flex-shrink: 0; border: 1.5px solid var(--xzb-border); border-radius: 4px; background: var(--xzb-bg-card); display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--xzb-primary-soft-text, #2563EB); }
+.bcb.is-on { color: var(--xzb-primary-text, #FFFFFF); }
 .bcb.is-on { background: var(--xzb-primary); border-color: var(--xzb-primary); }
 .backup-opt-label { font-size: 13px; font-weight: 600; color: var(--xzb-text-primary); }
 .backup-opt-desc { font-size: 11px; color: var(--xzb-text-muted); margin-left: auto; }

@@ -259,7 +259,7 @@ export default {
   width: auto;
   padding: 0 12px;
   background: var(--xzb-primary);
-  color: var(--xzb-bg-card);
+  color: var(--xzb-primary-text, #FFFFFF);
   font-weight: 600;
 }
 

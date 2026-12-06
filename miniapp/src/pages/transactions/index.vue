@@ -295,7 +295,7 @@ export default {
 }
 .filter-chip.is-active {
   background: var(--xzb-primary);
-  color: var(--xzb-bg-card);
+  color: var(--xzb-primary-text, #FFFFFF);
   border-color: var(--xzb-primary);
   font-weight: 600;
 }
@@ -412,7 +412,7 @@ export default {
   padding: 10px;
   text-align: center;
   background: var(--xzb-primary);
-  color: var(--xzb-bg-card);
+  color: var(--xzb-primary-text, #FFFFFF);
   font-size: 13px;
   font-weight: 600;
   border-radius: 8px;

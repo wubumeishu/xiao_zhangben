@@ -245,7 +245,7 @@ export default {
   padding: 11px;
   text-align: center;
   background: var(--xzb-primary);
-  color: var(--xzb-bg-card);
+  color: var(--xzb-primary-text, #FFFFFF);
   font-size: 14px;
   font-weight: 600;
   border-radius: 10px;

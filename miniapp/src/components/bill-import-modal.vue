@@ -467,10 +467,10 @@ export default {
   border: 1.5px solid #CBD5E1; border-radius: 4px;
   background: var(--xzb-bg-card);
   display: flex; align-items: center; justify-content: center;
-  font-size: 11px; line-height: 1; color: var(--xzb-bg-card);
+  font-size: 11px; line-height: 1; color: var(--xzb-primary-soft-text, #2563EB);
   transition: all .15s;
 }
-.bi-cbx.is-on { background: var(--xzb-primary); border-color: var(--xzb-primary); }
+.bi-cbx.is-on { background: var(--xzb-primary); border-color: var(--xzb-primary); color: var(--xzb-primary-text, #FFFFFF); }
 .bi-hint { font-size: 11px; color: #F59E0B; }
 
 /* 预览 */
@@ -494,6 +494,6 @@ export default {
 .bi-actions { display: flex; gap: 10px; }
 .bi-btn { flex: 1; padding: 11px; text-align: center; font-size: 13px; font-weight: 600; border-radius: 8px; cursor: pointer; }
 .bi-btn-ghost { background: var(--xzb-bg-page); color: var(--xzb-text-secondary); border: 1px solid var(--xzb-border); }
-.bi-btn-primary { background: var(--xzb-primary); color: var(--xzb-bg-card); }
+.bi-btn-primary { background: var(--xzb-primary); color: var(--xzb-primary-text, #FFFFFF); }
 .bi-btn-primary:active { background: var(--xzb-primary-text); }
 </style>

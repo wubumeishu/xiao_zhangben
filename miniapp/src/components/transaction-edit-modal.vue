@@ -336,7 +336,7 @@ export default {
 }
 .te-save {
   flex: 2; padding: 11px; text-align: center;
-  background: var(--xzb-primary); color: var(--xzb-bg-card);
+  background: var(--xzb-primary); color: var(--xzb-primary-text, #FFFFFF);
   font-size: 13px; font-weight: 700; border-radius: 8px; cursor: pointer;
 }
 .te-save:active { background: var(--xzb-primary-text); }

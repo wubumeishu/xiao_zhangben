@@ -80,10 +80,10 @@ export default {
 .merge-opt.primary { border-color: var(--xzb-ai-banner-border); background: #F5F9FF; }
 .merge-opt-main { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .merge-opt-title { font-size: 14px; font-weight: 600; color: var(--xzb-text-primary); }
-.merge-opt.primary .merge-opt-title { color: var(--xzb-primary-text); }
+.merge-opt.primary .merge-opt-title { color: var(--xzb-primary-soft-text, #2563EB); }
 .merge-opt-desc { font-size: 12px; color: var(--xzb-text-muted); line-height: 1.45; }
 .merge-opt-tag {
-  font-size: 11px; color: var(--xzb-primary-text); background: var(--xzb-primary-bg);
+  font-size: 11px; color: var(--xzb-primary-soft-text, #2563EB); background: var(--xzb-primary-bg);
   padding: 2px 8px; border-radius: 8px; font-weight: 600; flex-shrink: 0;
 }
 </style>

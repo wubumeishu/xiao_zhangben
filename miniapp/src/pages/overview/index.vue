@@ -11,13 +11,13 @@
         <text class="sum-label">本月收入</text>
         <view class="sum-value income">¥{{ Number(summary.income || 0).toFixed(2) }}</view>
       </view>
-      <view class="sum-card">
+      <view class="sum-card balance-card">
         <text class="sum-label">本月结余</text>
-        <view class="sum-value" :class="{ income: summary.balance >= 0, expense: summary.balance < 0 }">{{ summary.balance < 0 ? '-' : '' }}¥{{ Number(Math.abs(summary.balance || 0)).toFixed(2) }}</view>
+        <view class="sum-value balance" :class="{ negative: summary.balance < 0 }">{{ summary.balance < 0 ? '-' : '' }}¥{{ Number(Math.abs(summary.balance || 0)).toFixed(2) }}</view>
       </view>
-      <view class="sum-card net-card">
+      <view class="sum-card net-card-plain">
         <text class="sum-label">净资产</text>
-        <view class="sum-value" :class="{ negative: totalBalance < 0 }">{{ totalBalance < 0 ? '-' : '' }}¥{{ Number(Math.abs(totalBalance || 0)).toFixed(2) }}</view>
+        <view class="sum-value net" :class="{ negative: totalBalance < 0 }">{{ totalBalance < 0 ? '-' : '' }}¥{{ Number(Math.abs(totalBalance || 0)).toFixed(2) }}</view>
       </view>
     </view>
 
@@ -429,14 +429,10 @@ export default {
 /* Phase 6A：指标卡主题化（纯白 = 平面白卡 + 细边框；简约 = 轻渐变卡 + 白字） */
 .sum-card.expense-card { background: var(--xzb-expense-card-bg); border-color: transparent; }
 .sum-card.expense-card .sum-label { color: var(--xzb-expense-card-sub); }
-.sum-card.expense-card .sum-value.expense { color: var(--xzb-expense-card-text); }
 .sum-card.income-card { background: var(--xzb-income-card-bg); border-color: transparent; }
 .sum-card.income-card .sum-label { color: var(--xzb-income-card-sub); }
-.sum-card.income-card .sum-value.income { color: var(--xzb-income-card-text); }
-.sum-card.net-card { background: var(--xzb-net-card-bg); border-color: transparent; }
-.sum-card.net-card .sum-label { color: var(--xzb-net-card-sub); }
-.sum-card.net-card .sum-value { color: var(--xzb-net-card-text); }
-.sum-card.net-card .sum-value.negative { color: var(--xzb-net-card-text); }
+/* overview 的净资产卡 = 白底深字（与本月结余同层，渐变净卡专供账户页） */
+.sum-card.net-card-plain { background: var(--xzb-bg-card, #FFFFFF); border-color: var(--xzb-border, #EAEDF2); }
 .sum-label { font-size: 11px; color: var(--xzb-text-secondary); font-weight: 500; }
 .sum-value {
   display: block;
@@ -446,9 +442,16 @@ export default {
   line-height: 1.2;
   min-height: 24px;
 }
-.sum-value.income { color: var(--xzb-income-card-text, #10B981); }
-.sum-value.expense { color: var(--xzb-expense-card-text, #EF4444); }
-.sum-value.negative { color: var(--xzb-expense-card-text, #EF4444); }
+/* 渐变指标卡（仅 expense-card / income-card 内）的金额文字跟随卡片主题文字色 */
+.sum-card.expense-card .sum-value { color: var(--xzb-expense-card-text); }
+.sum-card.income-card .sum-value { color: var(--xzb-income-card-text); }
+/* 白底卡（balance-card / net-card-plain）：金额用主文字色，负值用支出色，杜绝白底白字 */
+.sum-card.balance-card .sum-label { color: var(--xzb-text-secondary); }
+.sum-card.balance-card .sum-value { color: var(--xzb-text-primary); }
+.sum-card.balance-card .sum-value.negative { color: var(--xzb-expense-card-text, #EF4444); }
+.sum-card.net-card-plain .sum-label { color: var(--xzb-text-secondary); }
+.sum-card.net-card-plain .sum-value { color: var(--xzb-text-primary); }
+.sum-card.net-card-plain .sum-value.negative { color: var(--xzb-expense-card-text, #EF4444); }
 
 .chart-card {
   background: var(--xzb-bg-card, #FFFFFF);

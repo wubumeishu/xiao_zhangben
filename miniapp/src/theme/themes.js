@@ -22,7 +22,7 @@ export const CSS_VAR_KEYS = [
   '--xzb-radius-card', '--xzb-radius-btn',
   '--xzb-text-primary', '--xzb-text-secondary', '--xzb-text-muted',
   // 品牌与导航层
-  '--xzb-primary', '--xzb-primary-bg', '--xzb-primary-text',
+  '--xzb-primary', '--xzb-primary-bg', '--xzb-primary-text', '--xzb-primary-soft-text',
   '--xzb-nav-bg', '--xzb-tabbar-bg',
   '--xzb-fab-bg', '--xzb-fab-shadow',
   // 指标卡层

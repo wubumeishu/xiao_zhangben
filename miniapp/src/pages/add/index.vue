@@ -523,7 +523,7 @@ export default {
   font-size: 17px;
 }
 .cat-cell-name { font-size: 11px; color: var(--xzb-text-secondary); }
-.cat-cell.is-selected .cat-cell-name { color: var(--xzb-primary-text); font-weight: 600; }
+.cat-cell.is-selected .cat-cell-name { color: var(--xzb-primary-soft-text, #2563EB); font-weight: 600; }
 
 .transfer-rows {
   display: flex; flex-direction: column; gap: 8px;
