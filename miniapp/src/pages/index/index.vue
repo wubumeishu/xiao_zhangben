@@ -121,15 +121,6 @@
             @open-backup="openBackupTool"
           />
         </template>
-        <!-- 手机全屏「记一笔」（覆盖 TabBar） -->
-        <template v-if="!isDesktop && active === 'add'">
-          <view class="mobile-add-backbar">
-            <view class="backbar-btn" @click="switchPage('overview')"><text>← 返回</text></view>
-            <text class="backbar-title">记一笔</text>
-            <view class="backbar-close" @click="drawerOpen = false; switchPage('overview')"><text>✕</text></view>
-          </view>
-          <AddPage :fullscreen="true" @saved="onAddSaved" />
-        </template>
       </scroll-view>
 
 
@@ -384,7 +375,6 @@ export default {
 
     function switchPage(key) {
       active.value = key
-      drawerOpen.value = false
     }
     // 判断当前 active 是否是底部 Tab 页（非 Tab 页显示返回栏）
     const TAB_KEYS = ['overview', 'reports', 'accounts', 'mine']
@@ -498,12 +488,20 @@ export default {
     }).catch(() => {})
 
     // 页面 onShow：从记账页/备份页/分包页返回时刷新列表与统计数据
+    // mountedReady 标记：首次冷启动时 store.init() 尚未完成，onShow 不能抢跑读空
+    let mountedReady = false
     onShow(() => {
-      // 重新从 db 加载（记账页 save 后 store 已写 db，reloadFromDb 刷新集合 + 重算余额）
+      if (!mountedReady) return // 冷启动首帧：等待 onMounted 完成 init
       store.reloadFromDb().then(() => {
         refreshSyncState()
         if (auth.isLoggedIn) scheduleSync(auth, store, currentUserId(), true)
       }).catch(() => {})
+    })
+
+    // onMounted：完成 store.init 后标记 ready（此后 onShow 才允许 reloadFromDb）
+    onMounted(async () => {
+      try { await store.init() } catch (e) {}
+      mountedReady = true
     })
 
     return {
