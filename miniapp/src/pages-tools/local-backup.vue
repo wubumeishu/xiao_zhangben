@@ -307,7 +307,7 @@ export default {
 .backup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .backup-btn { flex: 1; min-width: 90px; padding: 10px; text-align: center; background: var(--xzb-primary); color: var(--xzb-primary-text); font-size: 12px; font-weight: 600; border-radius: var(--xzb-radius-btn); }
 .backup-btn:active { filter: brightness(0.92); }
-.backup-btn-xlsx { background: var(--xzb-income-card-text, #10B981); }
+.backup-btn-xlsx { background: var(--xzb-income-text, #10B981); }
 .backup-btn-xlsx:active { filter: brightness(0.92); }
 .backup-btn-import { background: var(--xzb-bg-subtle); color: var(--xzb-text-primary); border: 1px solid var(--xzb-border); }
 .backup-btn-import:active { background: var(--xzb-border); }
@@ -330,6 +330,6 @@ export default {
 
 .backup-import-btn { padding: 11px; text-align: center; background: var(--xzb-primary); color: var(--xzb-primary-text); font-size: 13px; font-weight: 700; border-radius: var(--xzb-radius-btn); }
 .backup-import-btn:active { filter: brightness(0.92); }
-.backup-import-btn.is-danger { background: var(--xzb-expense-card-text, #DC2626); }
+.backup-import-btn.is-danger { background: var(--xzb-expense-text, #DC2626); }
 .backup-import-btn.is-danger:active { filter: brightness(0.92); }
 </style>

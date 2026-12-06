@@ -325,7 +325,7 @@ export default {
   color: var(--xzb-text-primary);
   font-variant-numeric: tabular-nums;
 }
-.acct-balance.negative { color: var(--xzb-expense-card-text, #EF4444); }
+.acct-balance.negative { color: var(--xzb-expense-text, #EF4444); }
 .acct-edit {
   padding: 4px 10px;
   background: var(--xzb-primary-bg);
@@ -366,12 +366,12 @@ export default {
 .detail-left { display: flex; align-items: center; gap: 6px; }
 .detail-type { color: var(--xzb-text-secondary); }
 .detail-time { font-size: 11px; color: var(--xzb-text-muted); font-variant-numeric: tabular-nums; }
-.detail-type.income { color: var(--xzb-income-card-text, #10B981); }
-.detail-type.expense { color: var(--xzb-expense-card-text, #EF4444); }
+.detail-type.income { color: var(--xzb-income-text, #10B981); }
+.detail-type.expense { color: var(--xzb-expense-text, #EF4444); }
 .detail-type.transfer { color: var(--xzb-primary); }
 .detail-amount { font-weight: 600; font-variant-numeric: tabular-nums; }
-.detail-amount.income { color: var(--xzb-income-card-text, #10B981); }
-.detail-amount.expense { color: var(--xzb-expense-card-text, #EF4444); }
+.detail-amount.income { color: var(--xzb-income-text, #10B981); }
+.detail-amount.expense { color: var(--xzb-expense-text, #EF4444); }
 .detail-amount.transfer { color: var(--xzb-primary); }
 .acct-detail-empty { text-align: center; padding: 16px; color: var(--xzb-text-muted); font-size: 13px; }
 

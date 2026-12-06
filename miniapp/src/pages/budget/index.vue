@@ -420,8 +420,8 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 .budget-used { color: var(--xzb-text-secondary); }
-.budget-remain { color: var(--xzb-income-card-text, #10B981); }
-.budget-remain.over { color: var(--xzb-expense-card-text, #EF4444); font-weight: 600; }
+.budget-remain { color: var(--xzb-income-text, #10B981); }
+.budget-remain.over { color: var(--xzb-expense-text, #EF4444); font-weight: 600; }
 
 .budget-list { display: flex; flex-direction: column; }
 .budget-empty {

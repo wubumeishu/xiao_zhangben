@@ -225,13 +225,13 @@ export default {
 .mine-card-info { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .mine-card-label { font-size: 12px; color: var(--xzb-text-muted); }
 .mine-card-value { font-size: 14px; color: var(--xzb-text-primary); font-weight: 500; }
-.mine-card-value.sync-ok { color: var(--xzb-income-card-text, #10B981); }
+.mine-card-value.sync-ok { color: var(--xzb-income-text, #10B981); }
 .mine-card-arrow { font-size: 18px; color: var(--xzb-text-muted); }
 .mine-card-dot { width: 8px; height: 8px; border-radius: 50%; }
-.sync-dot-green { background: var(--xzb-income-card-text, #10B981); }
+.sync-dot-green { background: var(--xzb-income-text, #10B981); }
 /* 同步状态行 + 差异入口 */
 .account-sync-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.sync-live { font-size: 11px; color: var(--xzb-income-card-text, #10B981); }
+.sync-live { font-size: 11px; color: var(--xzb-income-text, #10B981); }
 .sync-live.busy { color: #F59E0B; }
 .sync-live-btn { font-size: 11px; color: var(--xzb-primary); font-weight: 600; background: var(--xzb-primary-bg); padding: 2px 8px; border-radius: var(--xzb-radius-btn); cursor: pointer; }
 .sync-live-btn:active { background: var(--xzb-primary-bg); }

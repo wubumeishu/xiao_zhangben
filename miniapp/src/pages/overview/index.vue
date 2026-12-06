@@ -448,10 +448,10 @@ export default {
 /* 白底卡（balance-card / net-card-plain）：金额用主文字色，负值用支出色，杜绝白底白字 */
 .sum-card.balance-card .sum-label { color: var(--xzb-text-secondary); }
 .sum-card.balance-card .sum-value { color: var(--xzb-text-primary); }
-.sum-card.balance-card .sum-value.negative { color: var(--xzb-expense-card-text, #EF4444); }
+.sum-card.balance-card .sum-value.negative { color: var(--xzb-expense-text, #EF4444); }
 .sum-card.net-card-plain .sum-label { color: var(--xzb-text-secondary); }
 .sum-card.net-card-plain .sum-value { color: var(--xzb-text-primary); }
-.sum-card.net-card-plain .sum-value.negative { color: var(--xzb-expense-card-text, #EF4444); }
+.sum-card.net-card-plain .sum-value.negative { color: var(--xzb-expense-text, #EF4444); }
 
 .chart-card {
   background: var(--xzb-bg-card, #FFFFFF);
@@ -537,8 +537,8 @@ export default {
 }
 .tx-day-label { font-size: 11px; color: #9CA3AF; font-weight: 500; }
 .tx-day-net { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tx-day-net.income { color: var(--xzb-income-card-text, #10B981); }
-.tx-day-net.expense { color: var(--xzb-expense-card-text, #EF4444); }
+.tx-day-net.income { color: var(--xzb-income-text, #10B981); }
+.tx-day-net.expense { color: var(--xzb-expense-text, #EF4444); }
 .tx-item {
   display: flex; align-items: center; gap: 10px;
   padding: 9px 12px;
@@ -561,8 +561,8 @@ export default {
 .tx-note { font-size: 11px; color: #9CA3AF; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tx-right { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
 .tx-amount { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.tx-amount.income { color: var(--xzb-income-card-text, #10B981); }
-.tx-amount.expense { color: var(--xzb-expense-card-text, #EF4444); }
+.tx-amount.income { color: var(--xzb-income-text, #10B981); }
+.tx-amount.expense { color: var(--xzb-expense-text, #EF4444); }
 .tx-amount.transfer { color: var(--xzb-primary); }
 .tx-time { font-size: 10px; color: #9CA3AF; font-variant-numeric: tabular-nums; }
 .tx-account { font-size: 10px; color: #9CA3AF; }

@@ -4,6 +4,41 @@
 
 ---
 
+## 2026-12-07 · Phase 6A 语义色隔离：新增 `--xzb-expense-text` / `--xzb-income-text` 根治收支语义色与渐变卡前景混用
+对应 commit：（本条）
+
+> 6b8f3c7 交付报告隐患根治：`minimalist` 下 `--xzb-expense-card-text` = `#FFFFFF`（专供渐变卡前景），但白底「本月结余」负值误用它 → 负结余时白底白字隐身。本条引入白底专用收支语义色并全仓隔离。仍在 `miniapp/` 内，`client/` `server/` `admin/` 零污染。
+
+### 变量语义隔离
+- `App.vue` 两套主题各新增：
+- `--xzb-expense-text`（纯白 `#EF4444` / 简约 `#E5484D`）— 白底 / 浅灰底 专用支出语义文字（高对比深色系）。
+- `--xzb-income-text`（纯白 `#10B981` / 简约 `#16A36D`）— 白底 / 浅灰底 专用收入语义文字。
+- `--xzb-expense-card-text` / `--xzb-income-card-text` 严格只允许用于渐变指标卡（`.expense-card` / `.income-card` 及带 `--xzb-expense-card-bg` / `--xzb-income-card-bg` 渐变的元素）内部（简约下 = `#FFFFFF` 白字）。`themes.js` `CSS_VAR_KEYS` 同步登记两个新变量。
+
+### 全仓替换位置（白底 / 浅灰底 → `*-text`；渐变卡保留 `*-card-text`）
+- `overview`：「本月结余」负值、`net-card-plain` 负值、`tx-day-net`、`tx-amount`（6 处）→ `*-text`；`.expense-card/.income-card` 大卡金额保留 `*-card-text`。
+- `transactions`：`summary-value`、`tx-day-net`、`tx-amount` + 行 404（7 处）→ `*-text`。
+- `reports`：`stat-value.expense/income`、`nw-stat-value.up/down`（4 处）→ `*-text`；`seg-item.is-expense/is-income.is-active`（渐变底）保留 `*-card-text`。
+- `accounts`：`.acct-balance.negative`、`.detail-type/amount.income/expense`（5 处）→ `*-text`；`.form-del`（渐变底）保留。
+- `budget`：`.budget-remain` / `.budget-remain.over`（2 处）→ `*-text`；`.budget-card-del`（渐变底）保留。
+- `auth-modal`：`.am-req`（白底）→ `*-text`；`.am-error` / `.am-logout`（渐变底）保留。
+- `bill-import-modal`：`.bi-sum-num`、`.bi-pv-amt`（4 处，白底）→ `*-text`；`.bi-err`（渐变底）保留。
+- `conflict-modal`：`.cm-empty`（白底）→ `income-text`；`.cm-del-tag`（渐变底）保留。
+- `index`（主壳）：`.sync-dot`、`.sync-pill.has-conflict` 边框、`.sync-conflict-badge`、`.sync-substatus.failed`（4 处，白底胶囊）→ `*-text`；`.account-info-btn`（渐变底）保留。
+- `mine`：`.mine-card-value.sync-ok`、`.sync-dot-green`、`.sync-live`（3 处，白底）→ `income-text`；`.account-logout-btn` / `.conflict-entry`（渐变底）保留。
+- `local-backup`：`.backup-btn-xlsx`、`.backup-import-btn.is-danger`（2 处，实心按钮背景误用 card-text）→ `*-text`。
+
+### 验证
+- 一次脚本核对：纯白 / 简约各 40 个 `--xzb-*` 变量，源码 35 个被引用变量 100% 双主题均定义（含新增 2 个）；剩余 17 处 `*-card-text` 引用逐条人工核对全部落在渐变底（`.expense-card/.income-card`、`seg-item.is-*-is-active`、`--xzb-expense-card-bg` 元素），无白底混用。
+- `pnpm lint` exit 0（0 error / 38 warning）；`pnpm build:mp-weixin` exit 0。
+- 主包 **913.5 KB < 1800 KB**、分包 `pages-tools` **16.3 KB < 2048 KB**；编译 `app.wxss` 含 `--xzb-expense-text` / `--xzb-income-text` 定义、0 处 `:root`。
+- `git diff backup-before-mp-weixin -- client/` 仍 0 行（server/ admin/ 同 0 行）。
+
+---
+
+
+---
+
 ## 2026-12-07 · Phase 6A 对比度修复：minimalist 主题同色隐身 + 指标卡对齐 + 全仓按钮反白核对
 对应 commit：（本条）
 

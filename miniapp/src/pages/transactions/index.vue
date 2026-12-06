@@ -265,8 +265,8 @@ export default {
 .summary-cell { flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .summary-label { font-size: 11px; color: var(--xzb-text-muted); }
 .summary-value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.summary-value.income { color: var(--xzb-income-card-text, #10B981); }
-.summary-value.expense { color: var(--xzb-expense-card-text, #EF4444); }
+.summary-value.income { color: var(--xzb-income-text, #10B981); }
+.summary-value.expense { color: var(--xzb-expense-text, #EF4444); }
 .summary-cell-btn { align-items: flex-end; }
 
 
@@ -332,8 +332,8 @@ export default {
 }
 .tx-day-label { font-size: 12px; color: var(--xzb-text-muted); font-weight: 500; }
 .tx-day-net { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tx-day-net.income { color: var(--xzb-income-card-text, #10B981); }
-.tx-day-net.expense { color: var(--xzb-expense-card-text, #EF4444); }
+.tx-day-net.income { color: var(--xzb-income-text, #10B981); }
+.tx-day-net.expense { color: var(--xzb-expense-text, #EF4444); }
 
 .tx-item {
   display: flex; align-items: center; gap: 10px;
@@ -356,8 +356,8 @@ export default {
 .tx-note { font-size: 11px; color: var(--xzb-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tx-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .tx-amount { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.tx-amount.income { color: var(--xzb-income-card-text, #10B981); }
-.tx-amount.expense { color: var(--xzb-expense-card-text, #EF4444); }
+.tx-amount.income { color: var(--xzb-income-text, #10B981); }
+.tx-amount.expense { color: var(--xzb-expense-text, #EF4444); }
 .tx-amount.transfer { color: var(--xzb-primary); }
 .tx-time { font-size: 10px; color: var(--xzb-text-muted); font-variant-numeric: tabular-nums; }
 .tx-account { font-size: 10px; color: var(--xzb-text-muted); }
@@ -401,7 +401,7 @@ export default {
   padding: 10px;
   text-align: center;
   background: var(--xzb-expense-card-bg);
-  color: var(--xzb-expense-card-text, #EF4444);
+  color: var(--xzb-expense-text, #EF4444);
   font-size: 13px;
   font-weight: 600;
   border-radius: 8px;

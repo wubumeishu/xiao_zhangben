@@ -429,8 +429,8 @@ export default {
 .stat-card { background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-card); padding: 12px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--xzb-shadow-card); }
 .stat-label { font-size: 11px; color: var(--xzb-text-muted); }
 .stat-value { font-size: 17px; font-weight: 700; color: var(--xzb-text-primary); font-variant-numeric: tabular-nums; }
-.stat-value.expense { color: var(--xzb-expense-card-text, #EF4444); }
-.stat-value.income { color: var(--xzb-income-card-text, #10B981); }
+.stat-value.expense { color: var(--xzb-expense-text, #EF4444); }
+.stat-value.income { color: var(--xzb-income-text, #10B981); }
 .stat-value.neutral { color: var(--xzb-text-primary); }
 
 .chart-card { background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-card); padding: 14px; margin: 0 16px 12px; box-shadow: var(--xzb-shadow-card); }
@@ -445,8 +445,8 @@ export default {
 .nw-stat { display: flex; flex-direction: column; gap: 2px; }
 .nw-stat-label { font-size: 11px; color: var(--xzb-text-muted); }
 .nw-stat-value { font-size: 18px; font-weight: 700; color: var(--xzb-text-primary); font-variant-numeric: tabular-nums; }
-.nw-stat-value.up { color: var(--xzb-income-card-text, #10B981); }
-.nw-stat-value.down { color: var(--xzb-expense-card-text, #EF4444); }
+.nw-stat-value.up { color: var(--xzb-income-text, #10B981); }
+.nw-stat-value.down { color: var(--xzb-expense-text, #EF4444); }
 .nw-hint { display: block; font-size: 10px; color: var(--xzb-text-muted); margin-top: 8px; }
 .empty { text-align: center; padding: 24px; color: var(--xzb-text-muted); font-size: 13px; }
 

@@ -441,8 +441,8 @@ export default {
   padding: 10px; display: flex; flex-direction: column; gap: 2px;
 }
 .bi-sum-num { font-size: 20px; font-weight: 700; color: var(--xzb-text-primary); font-variant-numeric: tabular-nums; }
-.bi-sum-num.exp { color: var(--xzb-expense-card-text, #EF4444); }
-.bi-sum-num.inc { color: var(--xzb-income-card-text, #10B981); }
+.bi-sum-num.exp { color: var(--xzb-expense-text, #EF4444); }
+.bi-sum-num.inc { color: var(--xzb-income-text, #10B981); }
 .bi-sum-num.warn { color: #F59E0B; }
 .bi-sum-label { font-size: 11px; color: var(--xzb-text-secondary); }
 
@@ -485,8 +485,8 @@ export default {
 .bi-pv-cat { font-size: 12px; color: var(--xzb-text-primary); width: 56px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bi-pv-note { flex: 1; font-size: 12px; color: var(--xzb-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bi-pv-amt { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.bi-pv-amt.income { color: var(--xzb-income-card-text, #10B981); }
-.bi-pv-amt.expense { color: var(--xzb-expense-card-text, #EF4444); }
+.bi-pv-amt.income { color: var(--xzb-income-text, #10B981); }
+.bi-pv-amt.expense { color: var(--xzb-expense-text, #EF4444); }
 .bi-pv-dup { font-size: 10px; color: #F59E0B; background: #FFF7E6; padding: 1px 5px; border-radius: 4px; }
 .bi-pv-empty { text-align: center; padding: 16px; color: var(--xzb-text-muted); font-size: 12px; }
 

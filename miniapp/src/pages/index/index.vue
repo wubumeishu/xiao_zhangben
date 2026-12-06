@@ -581,7 +581,7 @@ export default {
 }
 .sync-pill:active { background: var(--xzb-bg-subtle); }
 .sync-pill-row { display: flex; align-items: center; gap: 8px; width: 100%; }
-.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--xzb-income-card-text, #10B981); flex-shrink: 0; }
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--xzb-income-text, #10B981); flex-shrink: 0; }
 .sync-dot.sync-dot-authed { background: var(--xzb-primary); }
 .sync-name {
   font-size: 13px; color: var(--xzb-text-primary); font-weight: 600; flex: 1; min-width: 0;
@@ -858,14 +858,14 @@ export default {
 
 .sync-dot.sync-dot-busy { background: #F59E0B; animation: syncpulse 1s infinite; }
 @keyframes syncpulse { 0%,100% { opacity: 1 } 50% { opacity: .4 } }
-.sync-pill.has-conflict { border-color: var(--xzb-expense-card-text, #EF4444); background: var(--xzb-expense-card-bg); }
+.sync-pill.has-conflict { border-color: var(--xzb-expense-text, #EF4444); background: var(--xzb-expense-card-bg); }
 .sync-conflict-badge {
-  font-size: 11px; color: var(--xzb-expense-card-text, #EF4444); font-weight: 600;
+  font-size: 11px; color: var(--xzb-expense-text, #EF4444); font-weight: 600;
   cursor: pointer; width: 100%;
 }
 .sync-actions { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; }
 .sync-substatus { font-size: 11px; color: var(--xzb-text-muted); cursor: pointer; }
-.sync-substatus.failed { color: var(--xzb-expense-card-text, #EF4444); font-weight: 600; }
+.sync-substatus.failed { color: var(--xzb-expense-text, #EF4444); font-weight: 600; }
 .sync-now-btn {
   font-size: 11px; color: var(--xzb-primary); font-weight: 600;
   background: var(--xzb-primary-bg); border-radius: var(--xzb-radius-btn); padding: 2px 8px; cursor: pointer;

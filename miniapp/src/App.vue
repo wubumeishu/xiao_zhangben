@@ -81,6 +81,9 @@ page, .theme-pure-white {
   --xzb-income-card-bg: #FFFFFF;
   --xzb-income-card-text: #10B981;
   --xzb-income-card-sub: #6B7280;
+  /* 白底 / 浅灰底 专用收支语义色（高对比深色系，勿与渐变卡前景 *-card-text 混用） */
+  --xzb-expense-text: #EF4444;
+  --xzb-income-text: #10B981;
   --xzb-net-card-bg: #FFFFFF;
   --xzb-net-card-text: #111827;
   --xzb-net-card-sub: #9CA3AF;
@@ -128,6 +131,9 @@ page, .theme-pure-white {
   --xzb-income-card-bg: linear-gradient(135deg, #47D4A1 0%, #24B885 100%);
   --xzb-income-card-text: #FFFFFF;
   --xzb-income-card-sub: rgba(255, 255, 255, 0.85);
+  /* 白底 / 浅灰底 专用收支语义色（深色系，勿与渐变卡前景 *-card-text 混用） */
+  --xzb-expense-text: #E5484D;
+  --xzb-income-text: #16A36D;
   --xzb-net-card-bg: linear-gradient(135deg, #4E8CFF 0%, #2D68FF 100%);
   --xzb-net-card-text: #FFFFFF;
   --xzb-net-card-sub: rgba(255, 255, 255, 0.85);

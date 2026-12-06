@@ -285,7 +285,7 @@ export default {
   cursor: pointer; font-size: 12px;
 }
 .cm-close:active { background: var(--xzb-border); }
-.cm-empty { padding: 30px; text-align: center; color: var(--xzb-income-card-text, #10B981); font-size: 13px; }
+.cm-empty { padding: 30px; text-align: center; color: var(--xzb-income-text, #10B981); font-size: 13px; }
 /* 批量处理栏（千条差异一键） */
 .cm-batch-bar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px;

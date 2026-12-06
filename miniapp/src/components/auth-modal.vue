@@ -219,7 +219,7 @@ export default {
 .am-field { display: flex; flex-direction: column; gap: 4px; }
 .am-label { font-size: 12px; color: var(--xzb-text-secondary); }
 .am-opt { color: var(--xzb-text-muted); font-size: 11px; }
-.am-req { color: var(--xzb-expense-card-text, #EF4444); font-size: 11px; }
+.am-req { color: var(--xzb-expense-text, #EF4444); font-size: 11px; }
 .am-input {
   font-size: 14px;
   color: var(--xzb-text-primary);

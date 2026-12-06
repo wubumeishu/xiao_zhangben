@@ -28,6 +28,7 @@ export const CSS_VAR_KEYS = [
   // 指标卡层
   '--xzb-expense-card-bg', '--xzb-expense-card-text', '--xzb-expense-card-sub',
   '--xzb-income-card-bg', '--xzb-income-card-text', '--xzb-income-card-sub',
+  '--xzb-expense-text', '--xzb-income-text',
   '--xzb-net-card-bg', '--xzb-net-card-text', '--xzb-net-card-sub',
   // 键盘与输入层
   '--xzb-kbd-bg', '--xzb-kbd-key-bg', '--xzb-kbd-key-shadow', '--xzb-kbd-confirm-bg',
