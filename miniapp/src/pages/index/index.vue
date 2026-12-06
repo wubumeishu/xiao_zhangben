@@ -74,11 +74,7 @@
         <view class="backbar-spacer"></view>
       </view>
 
-      <!-- PC/手机：右上「+ 记一笔」按钮（跳独立路由页） -->
-      <view class="fab-desktop" @click="openAddPage">
-        <text class="fab-desktop-plus">＋</text>
-        <text class="fab-desktop-label">记一笔</text>
-      </view>
+
 
       <!-- 页面内容 -->
       <scroll-view class="page-host" scroll-y :style="pageHostStyle">
@@ -223,7 +219,7 @@
 </template>
 
 <script>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
 import { useAuthStore } from '../../store/auth.js'
 import OverviewPage from '../overview/index.vue'
