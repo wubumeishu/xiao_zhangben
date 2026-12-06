@@ -74,8 +74,8 @@
         <view class="backbar-spacer"></view>
       </view>
 
-      <!-- PC：右上「+ 记一笔」按钮 -->
-      <view v-if="isDesktop" class="fab-desktop" @click="drawerOpen = true">
+      <!-- PC/手机：右上「+ 记一笔」按钮（跳独立路由页） -->
+      <view class="fab-desktop" @click="openAddPage">
         <text class="fab-desktop-plus">＋</text>
         <text class="fab-desktop-label">记一笔</text>
       </view>
@@ -132,18 +132,7 @@
         </template>
       </scroll-view>
 
-      <!-- PC：右侧 420px 抽屉（记一笔） -->
-      <view v-if="isDesktop" class="drawer-backdrop" :class="{ 'is-open': drawerOpen }" @click="drawerOpen = false">
-        <view class="drawer" @click.stop>
-          <view class="drawer-head">
-            <text class="drawer-title">记一笔</text>
-            <view class="drawer-close" @click="drawerOpen = false"><text>✕</text></view>
-          </view>
-          <view class="drawer-body">
-            <AddPage :inDrawer="true" @saved="onAddSaved" />
-          </view>
-        </view>
-      </view>
+
 
       <!-- 手机：底部 4 Tab + 中央凸起 FAB（记一笔入口） -->
       <view v-if="!isDesktop" class="tabbar">
@@ -251,7 +240,6 @@ import TransactionsPage from '../transactions/index.vue'
 import BudgetPage from '../budget/index.vue'
 import ReportsPage from '../reports/index.vue'
 import AccountsPage from '../accounts/index.vue'
-import AddPage from '../add/index.vue'
 import MinePage from '../mine/index.vue'
 import LedgerManager from '../../components/ledger-manager.vue'
 import CategoryManager from '../../components/category-manager.vue'
@@ -272,7 +260,7 @@ const BREAKPOINT = 768
 export default {
   components: {
     OverviewPage, TransactionsPage, BudgetPage, ReportsPage,
-    AccountsPage, AddPage, MinePage,
+    AccountsPage, MinePage,
     LedgerManager, CategoryManager, AccountTypeManager, AuthModal, ConflictModal, MergeLedgerModal, TransactionEditModal, BillImportModal,
   },
   setup() {
@@ -293,8 +281,7 @@ export default {
     const navMetrics = getNavBarMetrics()
     const active = ref('overview')
     const reportsSubTab = ref('report') // 'report' | 'budget'
-    const drawerOpen = ref(false)
-    const showLedgerSheet = ref(false)
+        const showLedgerSheet = ref(false)
     const showCategoryManager = ref(false)
     const showTypeMgr = ref(false)
     const showAuthModal = ref(false)
@@ -473,12 +460,7 @@ export default {
         },
       })
     }
-    function onAddSaved() {
-      // PC 抽屉保存后自动关闭
-      drawerOpen.value = false
-      // 手机全屏保存后回到明细
-      if (!isDesktop.value) active.value = 'overview'
-    }
+
 
     // 小程序端固定手机布局（视口宽度 < 768 -> 底部 TabBar），无 resize 监听
 
@@ -525,7 +507,7 @@ export default {
     })
 
     return {
-      isDesktop, navMetrics, active, drawerOpen, auth, store,
+      isDesktop, navMetrics, active, auth, store,
       currentUserId,
       showLedgerSheet, showCategoryManager, showTypeMgr, showAuthModal, showAccountInfo, showConflictModal,
       syncState, manualSync, openConflictModal, onConflictResolved,
@@ -536,7 +518,7 @@ export default {
       pageHostStyle,
       activeLedgerName, activeLedgerId, activePageTitle,
       ledgers,
-      switchPage, onLedgerSwitched, onAddSaved, confirmLogout, onOpenBillImport,
+      switchPage, onLedgerSwitched, confirmLogout, onOpenBillImport,
       openBackupTool, openAddPage,
       hasOpenModal, closeTopModal,
       refreshSyncState,

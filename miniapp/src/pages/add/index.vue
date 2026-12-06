@@ -5,13 +5,15 @@
   手机端：顶部切换 + 4 列分类网格 + 底部工具条 + 数字键盘
 -->
 <template>
-  <view class="add-page" :class="{ 'in-drawer': inDrawer, 'fullscreen': fullscreen, 'is-route': !inDrawer }">
+  <view class="add-page" :class="{ 'in-drawer': inDrawer }">
     <!-- 独立路由页：固定顶栏（状态栏 + 胶囊避让 + 返回 + 标题） -->
     <view v-if="!inDrawer" class="add-nav" :style="{ paddingTop: navMetrics.statusBarHeight + 'px' }">
-      <view class="add-nav-row" :style="{ height: navMetrics.navBarHeight + 'px', paddingRight: navMetrics.capsuleRight + 'px' }">
-        <view class="add-nav-back" @click="goBack"><text>←</text></view>
+      <view class="add-nav-bar" :style="{ height: navMetrics.navBarHeight + 'px' }">
+        <view class="add-nav-back" @click="goBack">
+          <text class="add-nav-back-arrow">←</text>
+          <text class="add-nav-back-label">返回</text>
+        </view>
         <text class="add-nav-title">记一笔</text>
-        <view class="add-nav-spacer"></view>
       </view>
     </view>
 
@@ -393,22 +395,60 @@ export default {
 
 <style scoped>
 .add-page {
-  display: flex; flex-direction: column;
-  min-height: 100%;
+  height: 100vh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
   background: #F7F8FA;
   font-variant-numeric: tabular-nums;
 }
-/* 独立路由页：100vh 三段式（固定顶栏 + 中间滚动 + 固定键盘） */
-.add-page.is-route {
-  height: 100vh;
-  min-height: 0;
-  overflow: hidden;
+/* 抽屉模式（PC 端）：不锁 100vh，跟随抽屉高度 */
+.add-page.in-drawer {
+  height: 100%;
+  overflow: auto;
 }
-.add-page.fullscreen { min-height: calc(100vh - 44px); }
+
+/* ===== 自定义顶栏（状态栏 + 胶囊避让 + 返回 + 标题） ===== */
+.add-nav {
+  flex-shrink: 0;
+  background: #FFFFFF;
+  box-sizing: border-box;
+}
+.add-nav-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+.add-nav-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 6px 10px 6px 4px;
+  z-index: 2;
+}
+.add-nav-back-arrow { font-size: 16px; color: #111827; }
+.add-nav-back-label { font-size: 13px; color: #111827; }
+.add-nav-back:active { background: #F7F8FA; border-radius: 8px; }
+.add-nav-title {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+  color: #111827;
+}
 
 .type-seg {
   display: flex; gap: 8px;
-  padding: 14px 16px 10px;
+  padding: 10px 16px 8px;
   background: #FFFFFF;
   border-bottom: 1px solid #EAEDF2;
   flex-shrink: 0;
@@ -426,8 +466,9 @@ export default {
 
 .amount-display {
   display: flex; align-items: baseline; justify-content: center;
-  padding: 20px 16px 14px;
+  padding: 12px 16px 10px;
   background: #FFFFFF;
+  flex-shrink: 0;
 }
 .amount-symbol { font-size: 22px; color: #6B7280; font-weight: 600; }
 .amount-value {
@@ -515,11 +556,22 @@ export default {
 }
 .meta-input-ph { color: #D1D5DB; font-size: 13px; }
 
+.add-scroll {
+  flex: 1;
+  height: 0;
+  min-height: 0;
+  width: 100%;
+}
+
 .calc-keyboard {
-  padding: 10px 12px 14px;
-  background: #FFFFFF;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+  background: #F5F7FA;
   border-top: 1px solid #EAEDF2;
-  display: flex; flex-direction: column; gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .calc-keys {
   display: grid;
@@ -528,10 +580,11 @@ export default {
 }
 .calc-key {
   min-height: 44px;
+  max-height: 48px;
   display: flex; align-items: center; justify-content: center;
   background: #F7F8FA;
   border-radius: 10px;
-  font-size: 20px; font-weight: 600; color: #111827;
+  font-size: 18px; font-weight: 600; color: #111827;
   cursor: pointer;
   user-select: none;
 }
