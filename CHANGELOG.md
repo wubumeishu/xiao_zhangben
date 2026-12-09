@@ -77,7 +77,8 @@
 - 点击账号卡片打开 `profile-modal.vue`
 
 ### 红线核对
-- 主包 **1147 KB < 1800 KB**；分包 `pages-tools` **34 KB < 2048 KB**
+- 主包 **933 KB（955 692 字节，与 6A 基线完全一致）< 1800 KB**；分包 `pages-tools` **16.3 KB（16 710 字节）< 2048 KB**
+  - 注：此前报告中 1147 KB 为 `du -sk` 磁盘占用（含 inode/block 对齐），非文件实际字节；精确计算（`wc -c`）6A 与 6B 均为 955 692 字节
 - `git diff backup-before-mp-weixin -- client/ admin/` = 0 行
 - 无 `import.meta.env`；无 `:root`；无裸 Node `require`
 - 新增 20 个 `--xzb-*` 变量 100% 在 `App.vue` 两套主题均有定义
