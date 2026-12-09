@@ -454,6 +454,19 @@ export async function runSync(authStore, ledgerStore, userId) {
         if (SYNC_DEBUG) console.log('[sync] 云端账本=', cloudLedgers.length, '本地离线流水=', localTxCount)
 
         if (cloudLedgers.length > 0 && localTxCount > 0) {
+          // 幂等守卫：若融合弹窗已处于打开/处理中状态（_pendingMerge 非空），跳过重复触发
+          if (_pendingMerge) {
+            if (SYNC_DEBUG) console.log('[sync] 融合弹窗已打开，跳过重复触发')
+            await liveStore.reloadFromDb()
+            _notify()
+            return {
+              skipped: false,
+              accepted: 0,
+              pulled: cloudLedgers.length,
+              conflicts: readConflicts(userId).length,
+              mergePending: _pendingMerge,
+            }
+          }
           // 本地有离线记账 且 云端已有账本 -> 暂停 push，弹融合选择弹窗
           // Bug 2：先判断触发 mergePending —— 暂存 serverTime，绝不在此刻 writeCursor；
           // 等用户在弹窗选完「合并/独立」并 push 完成后，才补写游标

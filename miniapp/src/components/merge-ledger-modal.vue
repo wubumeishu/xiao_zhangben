@@ -27,6 +27,7 @@
 
 <script>
 import { computed } from 'vue'
+import { resolveMergeAsMerge, resolveMergeAsSeparate } from '../services/syncEngine.js'
 
 export default {
   name: 'MergeLedgerModal',
@@ -38,15 +39,11 @@ export default {
   setup(props, { emit }) {
     const visible = computed(() => !!(props.info && props.info.localLedgerId))
     function onMerge() {
-      import('../services/syncEngine.js').then((m) => {
-        m.resolveMergeAsMerge(props.userId)
-      }).catch(() => {})
+      resolveMergeAsMerge(props.userId).catch(() => {})
       emit('close')
     }
     function onSeparate() {
-      import('../services/syncEngine.js').then((m) => {
-        m.resolveMergeAsSeparate(props.userId)
-      }).catch(() => {})
+      resolveMergeAsSeparate(props.userId).catch(() => {})
       emit('close')
     }
     return { visible, onMerge, onSeparate }

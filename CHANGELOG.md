@@ -4,6 +4,30 @@
 
 ---
 
+## 2026-12-10 · Phase 6B 真机修复：动态 import 改静态 + 融合弹窗幂等守卫
+对应 commit：（本条）
+
+> 微信开发者工具实测 2 个报错的修复；仅改 `miniapp/`，`client/` `server/` `admin/` 零改动。
+
+### 问题 1：`TypeError: "../services/syncEngine.js".then is not a function`
+- **根因**：`merge-ledger-modal.vue` 使用动态 `import('../services/syncEngine.js')`，微信小程序不支持动态 `import()`，uni-app/Vite 将其编译为字符串字面量调用 `.then`，运行时报错
+- **修复**：
+  - `merge-ledger-modal.vue`：2 处动态 `import()` 改为顶部静态 `import { resolveMergeAsMerge, resolveMergeAsSeparate }`
+  - 全仓搜索确认：`miniapp/src/` 动态 `import(` 剩余 **0 处**
+  - `syncEngine.js`：新增融合弹窗幂等守卫——`_pendingMerge` 已非空时（弹窗已打开/处理中）跳过重复触发，避免 `runSync` 多次调用导致 `[sync] 触发融合弹窗` 连续打印
+
+### 问题 2：`<page-container>: Only one instance can exist`
+- **核查结果**：当前源码中 `<page-container>` 仅出现在 `pages/index/index.vue` 行 222（主壳唯一实例）；`mine/index.vue` 上一轮已删除内部 `<page-container>`；编译产物全仓 `*.wxml` 中 `page-container` 仅 1 处（`pages/index/index.wxml`）
+- **结论**：上一轮修复已彻底解决，本轮无需额外改动
+
+### 验收
+- `pnpm lint` exit 0（0 error / 38 warning）；`pnpm build:mp-weixin` exit 0
+- 主包 **933 KB（955 209 字节）** < 1800 KB；分包 16.3 KB < 2048 KB
+- 全仓动态 `import(` = 0；`<page-container>` 编译产物 = 1 处
+- `git diff backup-before-mp-weixin -- client/ admin/` = 0 行
+
+---
+
 ## 2026-12-10 · Phase 6B 线上修复：python-multipart 依赖 + page-container 多实例修复
 对应 commit：（本条）
 
