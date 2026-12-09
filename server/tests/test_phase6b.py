@@ -184,7 +184,7 @@ class TestMigration:
 
 class TestWechatLogin:
     @pytest.mark.anyio
-    async def test_new_user(self, client, mock_wechat, configured_wechat):
+    async def test_new_user(self, client, mock_wechat, configured_wechat, _test_db):
         res = await client.post("/api/auth/wechat-login", json={"code": "valid_code"})
         assert res.status_code == 200, res.text
         data = res.json()
@@ -193,6 +193,31 @@ class TestWechatLogin:
         assert data["user"]["nickname"] == "微信用户"
         assert data["user"]["wechat_bound"] is True
         assert data["user"]["username"].startswith("wx_")
+
+        # Phase 6B 验收：新微信用户的默认账本下必须有分类和账户（非空壳）
+        test_engine, TestSession = _test_db
+        db = TestSession()
+        try:
+            from sqlalchemy import text as sa_text
+            user_id = data["user"]["id"]
+            cat_count = db.execute(
+                sa_text(
+                    "SELECT COUNT(*) FROM categories c JOIN ledger_members lm ON c.ledger_id = lm.ledger_id "
+                    "WHERE lm.user_id = :uid AND c.deleted_at IS NULL"
+                ),
+                {"uid": user_id},
+            ).scalar()
+            acct_count = db.execute(
+                sa_text(
+                    "SELECT COUNT(*) FROM accounts a JOIN ledger_members lm ON a.ledger_id = lm.ledger_id "
+                    "WHERE lm.user_id = :uid AND a.deleted_at IS NULL"
+                ),
+                {"uid": user_id},
+            ).scalar()
+            assert cat_count and cat_count > 0, f"新微信用户默认账本分类数应为 0，实际 {cat_count}"
+            assert acct_count and acct_count > 0, f"新微信用户默认账本账户数应为 0，实际 {acct_count}"
+        finally:
+            db.close()
 
     @pytest.mark.anyio
     async def test_old_user(self, client, mock_wechat, configured_wechat):

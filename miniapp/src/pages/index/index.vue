@@ -218,8 +218,10 @@
       @close="showBillImport = false"
       @imported="showBillImport = false; refreshSyncState()"
     />
-    <!-- 系统返回手势拦截：弹窗打开时 page-container 激活，返回只关弹窗不退出小程序 -->
-    <page-container :show="hasOpenModal" @clickoverlay="closeTopModal" @afterleave="closeTopModal"></page-container>
+    <!-- 系统返回手势拦截：弹窗打开时 page-container 激活，返回只关弹窗不退出小程序
+         Phase 6B 修复：加 v-if 避免常驻节点在 show 切换时反复创建/销毁实例触发
+         "Only one instance can exist" 报错；同一时刻全仓最多 1 个 page-container 实例 -->
+    <page-container v-if="hasOpenModal" @clickoverlay="closeTopModal" @afterleave="closeTopModal"></page-container>
     </view>
   </view>
 </template>

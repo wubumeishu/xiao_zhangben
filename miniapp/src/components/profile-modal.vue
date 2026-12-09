@@ -10,9 +10,13 @@
     </view>
 
     <scroll-view class="pf-body" scroll-y>
-      <!-- 头像区 -->
+      <!-- 头像区：整块圆形头像作为 chooseAvatar 按钮，右下角相机角标不遮挡主体 -->
       <view class="pf-avatar-section">
-        <view class="pf-avatar-wrap">
+        <button
+          class="pf-avatar-btn"
+          open-type="chooseAvatar"
+          @chooseavatar="onChooseAvatar"
+        >
           <image
             v-if="avatarPreview"
             class="pf-avatar-img"
@@ -22,38 +26,35 @@
           <view v-else class="pf-avatar-placeholder">
             <text class="pf-avatar-letter">{{ avatarLetter }}</text>
           </view>
-          <button
-            class="pf-avatar-choose"
-            open-type="chooseAvatar"
-            @chooseavatar="onChooseAvatar"
-          >
-            <text>更换头像</text>
-          </button>
-        </view>
+          <view class="pf-avatar-badge"><text class="pf-avatar-badge-icon">📷</text></view>
+        </button>
         <view class="pf-avatar-tip">
-          <text class="pf-avatar-tip-text">点击头像或按钮选择 / 拍摄</text>
+          <text class="pf-avatar-tip-text">点击头像更换</text>
         </view>
       </view>
 
-      <!-- 昵称区 -->
-      <view class="pf-field">
-        <text class="pf-label">昵称</text>
-        <input
-          class="pf-input"
-          type="nickname"
-          v-model="nickname"
-          placeholder="填写昵称"
-          maxlength="30"
-          @blur="onNicknameBlur"
-          @input="onNicknameInput"
-        />
-      </view>
+      <!-- 昵称区：form 包裹，兜底读取微信昵称快捷填充值 -->
+      <form class="pf-nick-form" @submit="onNickFormSubmit">
+        <view class="pf-field">
+          <text class="pf-label">昵称</text>
+          <input
+            class="pf-input pf-nick-input"
+            type="nickname"
+            v-model="nickname"
+            placeholder="点击输入或选用微信昵称"
+            maxlength="30"
+            @blur="onNicknameBlur"
+            @input="onNicknameInput"
+            @change="onNicknameChange"
+          />
+        </view>
 
-      <!-- 保存资料 -->
-      <view class="pf-save" :class="{ 'is-busy': saving }" @click="saveProfile">
-        <text>{{ saving ? '保存中…' : '保存资料' }}</text>
-      </view>
-      <text v-if="saveMsg" class="pf-save-msg" :class="{ 'is-error': saveMsgError }">{{ saveMsg }}</text>
+        <!-- 保存资料 -->
+        <button class="pf-save" :class="{ 'is-busy': saving }" type="submit">
+          <text>{{ saving ? '保存中…' : '保存资料' }}</text>
+        </button>
+        <text v-if="saveMsg" class="pf-save-msg" :class="{ 'is-error': saveMsgError }">{{ saveMsg }}</text>
+      </form>
 
       <!-- 分隔线 -->
       <view class="pf-divider"><text class="pf-divider-text">双端账号互通</text></view>
@@ -157,6 +158,24 @@ export default {
       // 微信昵称自动回填：blur 时再次读取
       const val = (e && e.detail && e.detail.value) || nickname.value
       if (val !== nickname.value) nickname.value = val
+    }
+
+    function onNicknameChange(e) {
+      // 微信真机「使用微信昵称」快捷填充往往只触发 change，不触发 input
+      const val = (e && e.detail && e.detail.value) || nickname.value
+      if (val !== nickname.value) nickname.value = val
+    }
+
+    /**
+     * form submit 兜底：微信真机点选微信昵称可能只触发 form submit，
+     * 此时从 e.detail.value.nickname 读取最新昵称值。
+     */
+    function onNickFormSubmit(e) {
+      const nickVal = e && e.detail && e.detail.value && e.detail.value.nickname
+      if (nickVal && nickVal !== nickname.value) {
+        nickname.value = nickVal
+      }
+      saveProfile()
     }
 
     async function saveProfile() {
@@ -267,7 +286,7 @@ export default {
       wxBinding, wxBindMsg, wxBindMsgError,
       showBindExistingForm, bindExistingUsername, bindExistingPassword,
       wxExistingBusy, wxExistingMsg, wxExistingMsgError,
-      onChooseAvatar, onNicknameInput, onNicknameBlur,
+      onChooseAvatar, onNicknameInput, onNicknameBlur, onNicknameChange, onNickFormSubmit,
       saveProfile, bindWechat, bindExistingSubmit,
     }
   },
@@ -310,17 +329,30 @@ export default {
   max-height: calc(84vh - 60px);
 }
 
-/* 头像区 */
+/* 头像区：整块圆形按钮，右下角相机角标不遮挡主体 */
 .pf-avatar-section {
   display: flex;
   flex-direction: column;
   align-items: center;
   margin-bottom: 14px;
 }
-.pf-avatar-wrap {
+.pf-avatar-btn {
+  /* 清除微信 button 默认样式 */
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  line-height: normal;
   position: relative;
-  width: 72px; height: 72px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
+.pf-avatar-btn::after { border: none; }
 .pf-avatar-img {
   width: 72px; height: 72px;
   border-radius: 50%;
@@ -337,39 +369,55 @@ export default {
   font-size: 28px;
   font-weight: 700;
 }
-.pf-avatar-choose {
+/* 右下角相机角标（不遮挡头像主体） */
+.pf-avatar-badge {
   position: absolute;
-  bottom: -4px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 2px 10px;
+  bottom: 0;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
   background: var(--xzb-primary);
-  color: var(--xzb-primary-text, #FFFFFF);
-  font-size: 10px;
-  font-weight: 600;
-  border-radius: 10px;
-  border: none;
-  line-height: 1.4;
+  border: 2px solid var(--xzb-bg-card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.pf-avatar-choose::after { border: none; }
+.pf-avatar-badge-icon {
+  font-size: 12px;
+  line-height: 1;
+}
 .pf-avatar-tip { margin-top: 6px; }
-.pf-avatar-tip-text { font-size: 11px; color: var(--xzb-text-muted); }
+.pf-avatar-tip-text { font-size: 11px; color: var(--xzb-text-muted); white-space: nowrap; }
 
-/* 昵称输入 */
-.pf-field { margin-bottom: 10px; display: flex; flex-direction: column; gap: 4px; }
+/* 昵称输入区（form 包裹） */
+.pf-nick-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pf-field { margin-bottom: 4px; display: flex; flex-direction: column; gap: 4px; }
 .pf-label { font-size: 12px; color: var(--xzb-text-secondary); }
 .pf-input {
   font-size: 14px;
   color: var(--xzb-text-primary);
-  background: var(--xzb-bg-card);
+  background: var(--xzb-bg-subtle);
   border: 1px solid var(--xzb-border);
   border-radius: 8px;
-  padding: 9px 12px;
+  padding: 10px 12px;
   outline: none;
+  min-height: 40px;
+  box-sizing: border-box;
 }
 .pf-input:focus { border-color: var(--xzb-primary); }
+/* 昵称专用输入框：足够高度 + 浅灰底 + 细边框，明确可交互 */
+.pf-nick-input {
+  background: var(--xzb-bg-subtle);
+  border: 1px solid var(--xzb-border);
+  min-height: 44px;
+}
 
-/* 保存按钮 */
+/* 保存按钮（button 元素，清除默认样式） */
 .pf-save {
   margin: 4px 0;
   padding: 11px;
@@ -380,7 +428,10 @@ export default {
   font-weight: 600;
   border-radius: 10px;
   cursor: pointer;
+  border: none;
+  line-height: normal;
 }
+.pf-save::after { border: none; }
 .pf-save:active { opacity: 0.85; }
 .pf-save.is-busy { opacity: 0.7; pointer-events: none; }
 .pf-save-msg { font-size: 12px; text-align: center; margin-bottom: 8px; color: var(--xzb-income-text, #10B981); }

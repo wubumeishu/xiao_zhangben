@@ -4,6 +4,44 @@
 
 ---
 
+## 2026-12-10 · Phase 6B 真机修复（第二批）：空壳账本补齐 + page-container 根治 + 头像/昵称组件加固
+对应 commit：（本条）
+
+> 微信开发者工具实测 4 个问题的修复。后端改 `server/`（需重新部署 Docker），小程序改 `miniapp/`；`client/` `admin/` 零污染。
+
+### 问题 1：记一笔页分类区整块空白 + 账户显示 `1`
+- **根因**：`wechat-login` 创建新用户时 `_create_default_ledger` 只建了账本 + 成员，**遗漏了默认收支分类（16 个）、默认账户（3 个）、默认账户类型（5 个）**，导致云端账本是空壳，小程序拉取后 `activeCategories` / `activeAccounts` 为空
+- **修复**：
+  - `server/app/api/wechat.py`：`_create_default_ledger` 补齐 16 个分类 + 3 个账户 + 5 个账户类型（与 `miniapp/src/db/schema.js` 种子数据完全对齐）
+  - `server/tests/test_phase6b.py`：新增断言验证新微信用户默认账本下分类数和账户数均 > 0
+  - `miniapp/src/store/ledger.js`：`reloadFromDb` 末尾新增 `_healEmptyShellLedger` 幂等自愈——活跃账本有效分类数为 0 时自动补齐默认分类，有效账户数为 0 时自动补齐默认账户（已有数据时不复生，避免用户删掉的反复复活）
+
+### 问题 2：`<page-container>` 多实例报错依然出现
+- **根因**：`pages/index/index.vue` 中 `<page-container :show="hasOpenModal">` 是**常驻节点**（无 `v-if`），微信框架在 `show` 从 `false` 变 `true` 时创建实例、变 `false` 时销毁实例；快速开/关弹窗时短时间内反复创建/销毁触发 "Only one instance can exist"
+- **修复**：改为 `<page-container v-if="hasOpenModal">`，只在有弹窗打开时才渲染节点，彻底避免实例反复创建/销毁
+
+### 问题 3：「更换头像」按钮竖排叠在头像正中央遮挡头像
+- **修复**（`profile-modal.vue`）：
+  - 整块圆形头像改为 `<button open-type="chooseAvatar">`（清除微信 button 默认样式：`padding/margin/border/background/line-height` 全清，`::after { border: none }`）
+  - 去掉盖在中央的蓝色竖条，改为右下角 24px 圆形相机角标（`position: absolute; bottom: 0; right: 0`），不遮挡头像主体
+  - 头像下方放一行横向 `white-space: nowrap` 提示「点击头像更换」
+
+### 问题 4：昵称输入框加固
+- **修复**（`profile-modal.vue`）：
+  - `<input type="nickname">` 补上完整外观：圆角 + `--xzb-bg-subtle` 浅灰底 + `--xzb-border` 细边框 + `min-height: 44px` + 足够内边距 + `placeholder="点击输入或选用微信昵称"`
+  - 同时监听 `@input`、`@blur`、`@change` 三事件从 `e.detail.value` 同步值（兼容真机微信昵称快捷填充只触发 blur/change 的情况）
+  - 昵称区用 `<form @submit>` 包裹，保存按钮改 `type="submit"`，`onNickFormSubmit` 兜底读取 `e.detail.value.nickname`
+  - 编译产物 `profile-modal.wxml` 中 `type="nickname"` 属性完整保留已确认
+
+### 验收
+- **需重新部署服务器 Docker**（`server/requirements.txt` 已有 `python-multipart`，本轮后端改动在 `wechat.py` 初始化逻辑 + 测试断言）
+- `pnpm lint` exit 0（0 error / 38 warning）；`pnpm build:mp-weixin` exit 0
+- 主包 **934 KB（956 602 字节）** < 1800 KB；分包 16.3 KB < 2048 KB
+- 全仓动态 `import(` = 0；`<page-container>` 编译产物 = 1 处
+- `git diff backup-before-mp-weixin -- client/ admin/` = 0 行
+
+---
+
 ## 2026-12-10 · Phase 6B 真机修复：动态 import 改静态 + 融合弹窗幂等守卫
 对应 commit：（本条）
 

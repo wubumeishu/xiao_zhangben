@@ -140,6 +140,8 @@ export const useLedgerStore = defineStore('ledger', {
       this.recomputeBalances()
       // 兜底：仅剩 1 个未删除账本时自动设为默认 + 激活
       await this.ensureLastLedgerDefault()
+      // Phase 6B：空壳账本自愈（幂等）—— 有效分类数为 0 时自动补齐默认分类；有效账户数为 0 时自动补齐默认账户
+      await this._healEmptyShellLedger(this.activeLedgerId)
       this.syncTick += 1
       this.initialized = true
       console.log('[sync] store 已刷新', {
@@ -148,6 +150,24 @@ export const useLedgerStore = defineStore('ledger', {
         activeLedgerId: this.activeLedgerId,
         activeTx: this.activeTransactions.length,
       })
+    },
+
+    /**
+     * Phase 6B：空壳账本自愈（幂等）。
+     * 若当前活跃账本有效分类数为 0，自动补齐默认收支分类并标 dirty 待同步；
+     * 若有效账户数为 0，自动补齐默认账户并标 dirty 待同步。
+     * 已有数据时不强行复生（避免用户删掉的分类/账户反复复活）。
+     */
+    async _healEmptyShellLedger(ledgerId) {
+      if (!ledgerId) return
+      const aliveCats = this.categories.filter((c) => c.ledger_id === ledgerId && c.deleted_at == null)
+      const aliveAccts = this.accounts.filter((a) => a.ledger_id === ledgerId && a.deleted_at == null)
+      if (aliveCats.length === 0 || aliveAccts.length === 0) {
+        const result = await this.seedLedgerContent(ledgerId)
+        if (result.cats > 0 || result.accts > 0) {
+          console.log('[sync] 空壳账本自愈：补齐分类 ' + result.cats + ' 个，账户 ' + result.accts + ' 个（' + ledgerId + '）')
+        }
+      }
     },
 
     /**

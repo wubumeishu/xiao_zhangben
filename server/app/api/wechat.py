@@ -31,6 +31,10 @@ from app.core.security import (
 )
 from app.db.database import get_db
 from app.models import User, Ledger, LedgerMember
+from app.models.category import Category
+from app.models.account import Account
+from app.models.account_type import AccountType
+from app.models.transaction import Transaction
 from app.schemas.auth import (
     UserOut, WechatLoginRequest, WechatLoginOut,
     WechatBindRequest, WechatBindExistingRequest, WechatBindExistingOut,
@@ -110,26 +114,76 @@ def _generate_wechat_username() -> str:
 
 
 def _create_default_ledger(db: Session, user_id: str) -> None:
-    """为新用户创建默认账本（与注册流程一致）。"""
+    """为新用户创建完整默认账本（与小程序端种子数据对齐）：
+    - 默认账本 + ledger_members owner
+    - 16 个默认收支分类（与 miniapp/src/db/schema.js seedCategories 一致）
+    - 3 个默认账户（现金 / 微信零钱 / 支付宝）
+    - 5 个默认账户类型
+    """
     now = _now_ms()
-    ledger = Ledger(
-        id=str(uuid.uuid4()),
-        name="默认账本",
-        icon="💰",
-        is_default=True,
-        version=1,
-        updated_at=now,
-        deleted_at=None,
-        updated_by=user_id,
-    )
-    db.add(ledger)
-    db.flush()
-    db.add(LedgerMember(
-        id=str(uuid.uuid4()),
-        ledger_id=ledger.id,
-        user_id=user_id,
-        role="owner",
+    ledger_id = str(uuid.uuid4())
+    db.add(Ledger(
+        id=ledger_id, name="默认账本", icon="💰", is_default=True,
+        version=1, updated_at=now, deleted_at=None, updated_by=user_id,
     ))
+    db.add(LedgerMember(
+        id=str(uuid.uuid4()), ledger_id=ledger_id, user_id=user_id, role="owner",
+    ))
+
+    # 默认分类（与小程序端 seedCategories 完全对齐）
+    default_categories = [
+        ("餐饮", "expense", "🍚", "#F59E0B", 1),
+        ("交通", "expense", "🚌", "#3B82F6", 2),
+        ("购物", "expense", "🛍", "#EC4899", 3),
+        ("居住", "expense", "🏠", "#8B5CF6", 4),
+        ("娱乐", "expense", "🎮", "#EF4444", 5),
+        ("医疗", "expense", "💊", "#10B981", 6),
+        ("教育", "expense", "📚", "#06B6D4", 7),
+        ("通讯", "expense", "📱", "#6366F1", 8),
+        ("人情", "expense", "🎁", "#F97316", 9),
+        ("其他支出", "expense", "•", "#9CA3AF", 99),
+        ("工资", "income", "💵", "#10B981", 1),
+        ("奖金", "income", "🏆", "#F59E0B", 2),
+        ("理财", "income", "📈", "#3B82F6", 3),
+        ("兼职", "income", "🧑‍💻", "#8B5CF6", 4),
+        ("报销", "income", "🧾", "#06B6D4", 5),
+        ("其他收入", "income", "•", "#9CA3AF", 99),
+    ]
+    for name, ctype, icon, color, sort_order in default_categories:
+        db.add(Category(
+            id=str(uuid.uuid4()), ledger_id=ledger_id,
+            name=name, type=ctype, icon=icon, color=color,
+            sort_order=sort_order,
+            version=1, updated_at=now, deleted_at=None, updated_by=user_id,
+        ))
+
+    # 默认账户
+    default_accounts = [
+        ("现金", "现金"),
+        ("微信零钱", "微信"),
+        ("支付宝", "支付宝"),
+    ]
+    for name, atype in default_accounts:
+        db.add(Account(
+            id=str(uuid.uuid4()), ledger_id=ledger_id,
+            name=name, type=atype, initial_balance=0.0,
+            version=1, updated_at=now, deleted_at=None, updated_by=user_id,
+        ))
+
+    # 默认账户类型
+    default_account_types = [
+        ("现金", "💵"),
+        ("微信", "💚"),
+        ("支付宝", "🔵"),
+        ("银行卡", "💳"),
+        ("信用卡", "💳"),
+    ]
+    for name, icon in default_account_types:
+        db.add(AccountType(
+            id=str(uuid.uuid4()), ledger_id=ledger_id,
+            name=name, icon=icon,
+            version=1, updated_at=now, deleted_at=None, updated_by=user_id,
+        ))
 
 
 # ─── POST /api/auth/wechat-login ─────────────────────────────────────────────
@@ -436,7 +490,3 @@ def update_profile(
         db.refresh(user)
 
     return _user_to_out(user)
-
-
-# 在模块底部补充 Transaction import（供 wechat_bind_existing 使用）
-from app.models.transaction import Transaction  # noqa: E402
