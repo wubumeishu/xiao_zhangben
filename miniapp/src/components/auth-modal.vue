@@ -1,4 +1,5 @@
-<!-- 登录 / 注册弹层（浅色极简，与分类管理同风格） -->
+<!-- 登录 / 注册弹层（浅色极简，与分类管理同风格）
+     Phase 6B：首屏突出「微信一键登录」主按钮，下方保留账号密码切换 -->
 <template>
   <view class="am-sheet" @click.stop>
     <view class="am-head">
@@ -6,8 +7,17 @@
       <view class="am-close" @click="$emit('close')"><text>✕</text></view>
     </view>
 
-    <!-- 未登录：登录 / 注册 Tab -->
+    <!-- 未登录：微信一键登录 + 账号密码切换 -->
     <template v-if="!auth.isLoggedIn">
+      <!-- Phase 6B：微信一键登录主按钮（首屏突出） -->
+      <view class="am-wechat-login" :class="{ 'is-busy': wxBusy }" @click="onWechatLogin">
+        <text class="am-wechat-icon">微</text>
+        <text class="am-wechat-text">{{ wxBusy ? '登录中…' : '微信一键登录' }}</text>
+      </view>
+      <text v-if="wxError" class="am-wx-error">{{ wxError }}</text>
+
+      <view class="am-divider"><text class="am-divider-line"></text><text class="am-divider-text">或账号密码登录</text><text class="am-divider-line"></text></view>
+
       <view class="am-seg">
         <view class="am-seg-item" :class="{ 'is-active': tab === 'login' }" @click="tab = 'login'; error = ''"><text>登录</text></view>
         <view class="am-seg-item" :class="{ 'is-active': tab === 'register' }" @click="tab = 'register'; error = ''"><text>注册</text></view>
@@ -25,7 +35,6 @@
         </view>
         <text v-if="error" class="am-error">{{ error }}</text>
         <view class="am-submit" :class="{ 'is-busy': busy }" @click="submitLogin"><text>{{ busy ? '登录中…' : '登录' }}</text></view>
-        <text class="am-tip">不登录也可纯本地使用，登录后开启云端备份与多端同步</text>
       </view>
 
       <!-- 注册表单 -->
@@ -44,18 +53,21 @@
         </view>
         <text v-if="error" class="am-error">{{ error }}</text>
         <view class="am-submit" :class="{ 'is-busy': busy }" @click="submitRegister"><text>{{ busy ? '注册中…' : '注册并登录' }}</text></view>
-        <text class="am-tip">用户名和邮箱至少填一个；不登录也可纯本地使用，登录后开启云端备份与多端同步</text>
       </view>
+      <text class="am-tip">不登录也可纯本地使用，登录后开启云端备份与多端同步</text>
     </template>
 
     <!-- 已登录：账号信息 + 退出 -->
     <template v-else>
       <view class="am-account">
-        <view class="am-account-avatar"><text>{{ avatarText }}</text></view>
+        <view class="am-account-avatar">
+          <image v-if="auth.avatarSrc" class="am-account-avatar-img" :src="auth.avatarSrc" mode="aspectFill" />
+          <text v-else>{{ avatarText }}</text>
+        </view>
         <view class="am-account-info">
-          <text class="am-account-name">{{ auth.user.username || auth.user.email }}</text>
-          <text class="am-account-sub">{{ auth.user.email || '未绑定邮箱' }}</text>
-          <text class="am-account-tag">已登录（同步功能待开启）</text>
+          <text class="am-account-name">{{ auth.displayName }}</text>
+          <text class="am-account-sub">{{ auth.user.username ? auth.user.username : (auth.user.email || '未绑定邮箱') }}</text>
+          <text class="am-account-tag" :class="{ 'is-wx': auth.wechatBound }">{{ auth.wechatBound ? '已绑定微信' : '未绑定微信' }}</text>
         </view>
       </view>
       <view class="am-actions">
@@ -68,14 +80,19 @@
 <script>
 import { ref, reactive, computed } from 'vue'
 import { useAuthStore } from '../store/auth.js'
+import { runSync } from '../services/syncEngine.js'
+import { useLedgerStore } from '../store/ledger.js'
 
 export default {
   name: 'AuthModal',
   emits: ['close'],
   setup(props, { emit }) {
     const auth = useAuthStore()
+    const store = useLedgerStore()
     const tab = ref('login')
     const busy = ref(false)
+    const wxBusy = ref(false)
+    const wxError = ref('')
     const error = ref('')
 
     const loginForm = reactive({ account: '', password: '' })
@@ -91,9 +108,31 @@ export default {
       switch (status) {
         case 401: return fallback || '账号或密码错误'
         case 403: return '账号已被禁用'
-        case 409: return '账号已存在，请直接登录'
-        case 400: return '参数不完整，请检查输入'
+        case 409: return fallback || '账号已存在，请直接登录'
+        case 400: return fallback || '参数不完整，请检查输入'
+        case 503: return fallback || '微信服务暂不可用，请使用账号密码登录或继续离线记账'
         default: return fallback || '网络异常，请稍后重试'
+      }
+    }
+
+    /** Phase 6B：微信一键登录 */
+    async function onWechatLogin() {
+      wxBusy.value = true
+      wxError.value = ''
+      const res = await auth.wechatLogin()
+      wxBusy.value = false
+      if (res.ok) {
+        wxError.value = ''
+        uni.showToast({ title: res.isNewUser ? '微信登录成功（新账号）' : '微信登录成功', icon: 'success' })
+        // 触发同步（拉云端账本 + 本地流水推送）
+        const uid = auth.user && auth.user.id ? auth.user.id : null
+        if (uid) {
+          runSync(auth, store, uid).catch(() => {})
+        }
+        emit('close')
+      } else {
+        // 503 未配置 / 网络失败
+        wxError.value = res.error || '微信登录失败，请改用账号密码登录'
       }
     }
 
@@ -108,7 +147,11 @@ export default {
       busy.value = false
       if (res.ok) {
         uni.showToast({ title: '登录成功', icon: 'success' })
-        // 保持弹层打开展示账号信息；也可自动关闭。选择自动关闭，减少遮挡
+        // 登录成功后触发同步
+        const uid = auth.user && auth.user.id ? auth.user.id : null
+        if (uid) {
+          runSync(auth, store, uid).catch(() => {})
+        }
         emit('close')
       } else {
         error.value = httpMessage(res.status, res.error)
@@ -128,11 +171,14 @@ export default {
       busy.value = false
       if (res.ok) {
         uni.showToast({ title: '注册成功，已自动登录', icon: 'success' })
-        // 重置表单
         regForm.username = ''; regForm.email = ''; regForm.password = ''
+        // 注册成功后触发同步
+        const uid = auth.user && auth.user.id ? auth.user.id : null
+        if (uid) {
+          runSync(auth, store, uid).catch(() => {})
+        }
         emit('close')
       } else {
-        // 409 账号/邮箱已存在 → 切到登录 Tab，预填账号
         if (res.status === 409) {
           tab.value = 'login'
           loginForm.account = username || email
@@ -153,9 +199,9 @@ export default {
           if (res.confirm) {
             auth.logout()
             uni.showToast({ title: '已退出（本地数据保留）', icon: 'none' })
-            // 切回登录 Tab，方便重新登录
             tab.value = 'login'
             error.value = ''
+            wxError.value = ''
             loginForm.account = ''; loginForm.password = ''
             regForm.username = ''; regForm.email = ''; regForm.password = ''
           }
@@ -164,9 +210,9 @@ export default {
     }
 
     return {
-      auth, tab, busy, error,
+      auth, store, tab, busy, wxBusy, wxError, error,
       loginForm, regForm, avatarText,
-      submitLogin, submitRegister, logout,
+      onWechatLogin, submitLogin, submitRegister, logout,
     }
   },
 }
@@ -276,11 +322,27 @@ export default {
   display: flex; align-items: center; justify-content: center;
   font-size: 18px; font-weight: 700;
   flex-shrink: 0;
+  overflow: hidden;
+}
+.am-account-avatar-img {
+  width: 100%; height: 100%;
 }
 .am-account-info { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .am-account-name { font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .am-account-sub { font-size: 12px; color: var(--xzb-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.am-account-tag { font-size: 11px; color: var(--xzb-primary); background: var(--xzb-primary-bg); padding: 2px 8px; border-radius: 8px; align-self: flex-start; margin-top: 2px; }
+.am-account-tag {
+  font-size: 11px;
+  color: var(--xzb-primary-soft-text, #2563EB);
+  background: var(--xzb-primary-bg, #EFF6FF);
+  padding: 2px 8px;
+  border-radius: 8px;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.am-account-tag.is-wx {
+  color: #07C160;
+  background: #F0FAF4;
+}
 .am-actions { display: flex; flex-direction: column; gap: 8px; }
 .am-logout {
   padding: 10px;
@@ -293,4 +355,59 @@ export default {
   cursor: pointer;
 }
 .am-logout:active { background: #FECACA; }
+
+/* Phase 6B：微信一键登录主按钮 */
+.am-wechat-login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  background: #07C160;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 12px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+.am-wechat-login.is-busy { opacity: 0.7; pointer-events: none; }
+.am-wechat-login:active { background: #05B45A; }
+.am-wechat-icon {
+  width: 22px; height: 22px;
+  background: #FFFFFF;
+  color: #07C160;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.am-wx-error {
+  font-size: 12px;
+  color: var(--xzb-expense-text, #EF4444);
+  background: var(--xzb-expense-card-bg);
+  border-radius: 8px;
+  padding: 8px 10px;
+  line-height: 1.4;
+  margin-bottom: 6px;
+}
+.am-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+.am-divider-line {
+  flex: 1;
+  height: 1px;
+  background: var(--xzb-border);
+}
+.am-divider-text {
+  font-size: 11px;
+  color: var(--xzb-text-muted);
+  white-space: nowrap;
+}
 </style>

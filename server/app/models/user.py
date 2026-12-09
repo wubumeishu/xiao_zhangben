@@ -40,6 +40,11 @@ class User(Base):
     # 写入 role 时自动同步 is_admin（双向投影）。
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     last_login_at: Mapped[int | None] = mapped_column(nullable=True)
+    # Phase 6B：微信账号互通
+    wechat_openid: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    wechat_unionid: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    nickname: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    avatar_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     created_at: Mapped[int] = mapped_column(nullable=False, default=_now_ms)
     updated_at: Mapped[int] = mapped_column(nullable=False, default=_now_ms)
 

@@ -1,6 +1,9 @@
 from app.schemas.auth import (
     RegisterRequest, LoginRequest, RefreshRequest,
     TokenOut, UserOut,
+    WechatLoginRequest, WechatLoginOut,
+    WechatBindRequest, WechatBindExistingRequest, WechatBindExistingOut,
+    AvatarUploadOut, ProfileUpdateRequest,
 )
 from app.schemas.sync import (
     SyncRecord, SyncPushRequest,
@@ -16,6 +19,9 @@ from app.schemas.admin import (
 __all__ = [
     "RegisterRequest", "LoginRequest", "RefreshRequest",
     "TokenOut", "UserOut",
+    "WechatLoginRequest", "WechatLoginOut",
+    "WechatBindRequest", "WechatBindExistingRequest", "WechatBindExistingOut",
+    "AvatarUploadOut", "ProfileUpdateRequest",
     "SyncRecord", "SyncPushRequest",
     "SyncAccepted", "SyncConflict", "SyncPushResponse",
     "SyncPullResponse",

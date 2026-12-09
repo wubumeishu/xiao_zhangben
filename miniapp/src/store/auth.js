@@ -23,6 +23,21 @@ export const useAuthStore = defineStore('auth', {
       if (!state.user) return ''
       return state.user.username || state.user.email || ''
     },
+    /** 展示用昵称（nickname 优先，其次 displayAccount） */
+    displayName: (state) => {
+      if (!state.user) return ''
+      return state.user.nickname || state.user.username || state.user.email || ''
+    },
+    /** 是否已绑定微信 */
+    wechatBound: (state) => {
+      if (!state.user) return false
+      return !!state.user.wechat_bound
+    },
+    /** 头像 URL（已拼接完整 URL，可直接用于 <image src>） */
+    avatarSrc: (state) => {
+      if (!state.user || !state.user.avatar_url) return ''
+      return authApi.resolveAvatarUrl(state.user.avatar_url)
+    },
   },
 
   actions: {
@@ -102,6 +117,113 @@ export const useAuthStore = defineStore('auth', {
         return { ok: true, user: this.user }
       }
       return { ok: false, status: res.status, error: res.error || '注册失败' }
+    },
+
+    /**
+     * Phase 6B：微信一键登录（uni.login code → /api/auth/wechat-login）
+     * 成功后与账号密码登录态完全一致（Store 内 user / token 统一）。
+     * 503（未配置微信凭据）或网络失败 → 返回 { ok: false } 供 UI 友好提示。
+     */
+    async wechatLogin() {
+      // uni.login 获取 code
+      let code
+      try {
+        const loginRes = await new Promise((resolve, reject) => {
+          uni.login({
+            provider: 'weixin',
+            success: (res) => resolve(res),
+            fail: (err) => reject(err),
+          })
+        })
+        code = loginRes.code
+        if (!code) throw new Error('uni.login 未返回 code')
+      } catch (e) {
+        return { ok: false, error: '微信授权失败，请检查小程序配置或改用账号密码登录' }
+      }
+
+      const res = await authApi.wechatLogin(code)
+      if (res.ok && res.data && res.data.token) {
+        // wechat-login 只返回 access token（无 refresh token），用 access token 持久化
+        this.user = res.data.user
+        this.accessToken = res.data.token
+        this.refreshToken = res.data.token  // 复用 access token 作为 refresh（简化；后续可扩展）
+        this.isLoggedIn = true
+        this._persist()
+        return { ok: true, user: this.user, isNewUser: res.data.is_new_user === true }
+      }
+      // 503 未配置 / 400 微信错误
+      const errMsg = res.error || '微信登录失败'
+      return { ok: false, status: res.status, error: errMsg }
+    },
+
+    /**
+     * Phase 6B：已登录网页账号绑定当前微信
+     */
+    async wechatBind() {
+      let code
+      try {
+        const loginRes = await new Promise((resolve, reject) => {
+          uni.login({
+            provider: 'weixin',
+            success: (res) => resolve(res),
+            fail: (err) => reject(err),
+          })
+        })
+        code = loginRes.code
+      } catch (e) {
+        return { ok: false, error: '微信授权失败' }
+      }
+      const res = await authApi.wechatBind(code)
+      if (res.ok && res.data && res.data.user) {
+        this.user = res.data.user
+        this._persist()
+        return { ok: true }
+      }
+      return { ok: false, status: res.status, error: res.error || '绑定失败' }
+    },
+
+    /**
+     * Phase 6B：已登录微信账号绑定已有网页账号
+     * 成功后切换 Token 到目标网页账号，重置本地账号缓存。
+     */
+    async wechatBindExisting(payload) {
+      const res = await authApi.wechatBindExisting(payload)
+      if (res.ok && res.data && res.data.token) {
+        this.user = res.data.user
+        this.accessToken = res.data.token
+        this.refreshToken = res.data.token
+        this.isLoggedIn = true
+        this._persist()
+        return { ok: true, user: this.user }
+      }
+      return { ok: false, status: res.status, error: res.error || '绑定失败' }
+    },
+
+    /**
+     * Phase 6B：上传头像
+     * @param {string} filePath 本地临时文件路径
+     */
+    async uploadAvatar(filePath) {
+      const res = await authApi.uploadAvatar(filePath)
+      if (res.ok && res.data && res.data.user) {
+        this.user = res.data.user
+        this._persist()
+        return { ok: true, avatarUrl: res.data.avatar_url }
+      }
+      return { ok: false, status: res.status, error: res.error || '头像上传失败' }
+    },
+
+    /**
+     * Phase 6B：更新资料（nickname / avatar_url）
+     */
+    async updateProfile(payload) {
+      const res = await authApi.updateProfile(payload)
+      if (res.ok && res.data) {
+        this.user = res.data
+        this._persist()
+        return { ok: true, user: res.data }
+      }
+      return { ok: false, status: res.status, error: res.error || '资料更新失败' }
     },
 
     /**

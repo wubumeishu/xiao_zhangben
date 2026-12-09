@@ -4,6 +4,94 @@
 
 ---
 
+## 2026-12-10 · Phase 6B：微信一键登录 + 双端账号互通 + 官方头像昵称组件
+对应 commit：（本条）
+
+> `server/` + `miniapp/` 联合改造；`client/` `admin/` 零污染（`git diff backup-before-mp-weixin -- client/ admin/` 均为 0 行）。
+> 后端 23 项自动化测试全过（Mock 微信 `jscode2session`）；小程序 `pnpm lint` 0 error、`pnpm build:mp-weixin` 0 error。
+
+### 后端（`server/`）
+
+**SQLite 幂等迁移**（`app/db/database.py` + `app/models/user.py`）
+- `users` 表补列：`wechat_openid TEXT`、`wechat_unionid TEXT`、`nickname TEXT`、`avatar_url TEXT`
+- 部分唯一索引：`CREATE UNIQUE INDEX IF NOT EXISTS ix_users_wechat_openid_unique ON users (wechat_openid) WHERE wechat_openid IS NOT NULL`
+- `UserOut` 新增 `nickname` / `avatar_url` / `wechat_bound: bool`（不暴露原始 openid）
+
+**新路由**（`app/api/wechat.py`，前缀 `/api/auth`，零 Nginx 改动）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| POST | `/api/auth/wechat-login` | 无 | `uni.login` code → jscode2session → 查/建用户 → JWT |
+| POST | `/api/auth/wechat-bind` | Bearer | 已登录网页账号绑定当前微信 |
+| POST | `/api/auth/wechat-bind-existing` | Bearer | 微信账号绑定已有网页账号（防丢数据守卫） |
+| POST | `/api/auth/avatar` | Bearer | multipart 头像上传（≤2 MB，魔数校验） |
+| GET | `/api/auth/avatars/{filename}` | 无 | 头像读取（路径穿越防护） |
+| PUT | `/api/auth/profile` | Bearer | 更新 `nickname`（1-30 字）/ `avatar_url`（站内路径） |
+
+**环境变量**（`server/.env.example`）
+- `WECHAT_APPID=` / `WECHAT_APPSECRET=`（未配置时微信接口返回 503 中文报错，后端正常启动）
+- `AVATAR_UPLOAD_DIR=`（默认 `server/avatars/`）
+
+**新增依赖**：`bcrypt>=4.0`、`pytest>=8.0`、`pytest-asyncio>=0.23`（测试）
+
+**自动化测试**（`server/tests/test_phase6b.py`，23 项全过）
+- 幂等迁移（列 + 索引）×2
+- `wechat-login`：新用户 / 老用户 / 503 未配置 / 40029 / 45011 ×5
+- `wechat-bind`：正常 / 冲突 409 / 503 ×3
+- `wechat-bind-existing`：正常迁移 / 错密码 401 / 冲突 409 / 非空云端防覆盖 409 ×4
+- `avatar`：上传读取 / 路径穿越 / 文件过大 / 格式不允许 ×4
+- `profile`：更新昵称 / 超长 422 / 非法 avatar_url ×3
+- H5 回归：注册登录 me / 重复注册 409 ×2
+
+### 小程序（`miniapp/`）
+
+**API 扩展**（`src/api/auth.js`）
+- `wechatLogin(code)` / `wechatBind(code)` / `wechatBindExisting(payload)`
+- `uploadAvatar(filePath)`（`uni.uploadFile` 带鉴权 Header）
+- `resolveAvatarUrl(url)`（站内相对路径拼 BaseURL）
+- `updateProfile(payload)`
+
+**Auth Store 扩展**（`src/store/auth.js`）
+- `auth.wechatLogin()`：`uni.login` → `wechat-login`，成功后与账号密码登录态完全一致
+- `auth.wechatBind()` / `auth.wechatBindExisting()` / `auth.uploadAvatar()` / `auth.updateProfile()`
+- 新 getters：`displayName` / `wechatBound` / `avatarSrc`（完整 URL，直接用于 `<image src>`)
+
+**登录弹窗升级**（`src/components/auth-modal.vue`）
+- 首屏「微信一键登录」主按钮（`#07C160` 绿色，微信品牌色）
+- 下方「或账号密码登录」分隔线 + 原登录/注册 Tab
+- 503 / 网络失败 → 友好中文提示引导账号密码登录或继续离线记账
+- 已登录卡展示圆形头像（失败回退首字母）、昵称、微信绑定状态标签
+- 登录/注册成功自动触发 `runSync`（拉云端账本）
+
+**新建个人资料弹窗**（`src/components/profile-modal.vue`）
+- 官方头像组件：`<button open-type="chooseAvatar" @chooseavatar>` → `uploadAvatar` 上传持久化
+- 官方昵称组件：`<input type="nickname">` 同时监听 `@blur` + `@input`（真机自动回填）
+- 「保存资料」调 `PUT /api/auth/profile` 并更新 Store
+- 双端互通入口：
+  - 未绑定微信：「绑定当前微信」按钮（`uni.login` + `wechatBind`）
+  - 已绑定微信 + 空壳账号：「绑定已有网页端账号」折叠表单（`wechatBindExisting`，成功后切换 Token + 重新触发 `runSync` 拉取原网页端全部数据）
+- 外层 `<page-container>` 保持返回键拦截体验一致
+
+**「我的」页升级**（`src/pages/mine/index.vue`）
+- 已登录卡片：圆形头像（`<image>` 或首字母回退）、昵称、微信绑定状态标签
+- 点击账号卡片打开 `profile-modal.vue`
+
+### 红线核对
+- 主包 **1147 KB < 1800 KB**；分包 `pages-tools` **34 KB < 2048 KB**
+- `git diff backup-before-mp-weixin -- client/ admin/` = 0 行
+- 无 `import.meta.env`；无 `:root`；无裸 Node `require`
+- 新增 20 个 `--xzb-*` 变量 100% 在 `App.vue` 两套主题均有定义
+
+### 线上容器需补充的环境变量
+```
+# 微信公众平台 → 开发管理 → 开发设置
+WECHAT_APPID=wx_xxxx
+WECHAT_APPSECRET=xxxx
+# 头像持久化目录（Docker 建议挂载卷）
+AVATAR_UPLOAD_DIR=/app/data/avatars
+```
+
+
 ## 2026-12-07 · Phase 6A 语义色隔离：新增 `--xzb-expense-text` / `--xzb-income-text` 根治收支语义色与渐变卡前景混用
 对应 commit：（本条）
 

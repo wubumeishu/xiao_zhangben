@@ -9,6 +9,10 @@ Phase 4B 生产加固：
 - ENV（development / production）：生产模式强制检查 SECRET_KEY 强度
 - SECRET_KEY：JWT 签名密钥（生产必须 >= 32 字符且非默认值）
 - CORS_ORIGINS：逗号分隔的域名白名单（生产收紧跨域）
+
+Phase 6B 微信互通：
+- WECHAT_APPID / WECHAT_APPSECRET：微信公众平台 AppID/AppSecret（仅环境变量，严禁硬编码）
+- AVATAR_UPLOAD_DIR：头像上传落盘目录（默认与数据库同级 avatars/）
 """
 import os
 from pathlib import Path
@@ -36,6 +40,13 @@ class Settings:
     CORS_ORIGINS: str = os.getenv(
         "CORS_ORIGINS",
         "https://ledger.aiyuechuan.cn,https://aiyuechuan.cn,http://localhost:5173,http://localhost:5175,http://127.0.0.1:5173,http://127.0.0.1:5175"
+    )
+    # Phase 6B 微信互通
+    WECHAT_APPID: str = os.getenv("WECHAT_APPID", "")
+    WECHAT_APPSECRET: str = os.getenv("WECHAT_APPSECRET", "")
+    AVATAR_UPLOAD_DIR: str = os.getenv(
+        "AVATAR_UPLOAD_DIR",
+        str(_SERVER_DIR / "avatars"),
     )
 
 settings = Settings()

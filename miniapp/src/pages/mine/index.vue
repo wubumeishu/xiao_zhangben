@@ -14,18 +14,26 @@
         </view>
         <view class="account-login-btn"><text>登录 / 注册</text></view>
       </view>
-      <view v-else class="mine-card account-card account-card-authed">
-        <view class="mine-card-avatar"><text>{{ avatarText }}</text></view>
+      <view v-else class="mine-card account-card account-card-authed" @click="openProfileModal = true">
+        <!-- Phase 6B：圆形头像（失败回退默认图标） -->
+        <view class="mine-card-avatar">
+          <image v-if="auth.avatarSrc" class="mine-card-avatar-img" :src="auth.avatarSrc" mode="aspectFill" />
+          <text v-else>{{ avatarText }}</text>
+        </view>
         <view class="mine-card-info">
           <text class="mine-card-label">当前账号</text>
-          <text class="mine-card-value">{{ auth.user.username || auth.user.email }}</text>
-          <text class="account-sub">{{ auth.user.email || '未绑定邮箱' }}</text>
+          <text class="mine-card-value">{{ auth.displayName }}</text>
+          <text class="account-sub">{{ auth.user.username ? auth.user.username : (auth.user.email || '未绑定邮箱') }}</text>
+          <!-- Phase 6B：微信绑定状态标签 -->
+          <text class="account-wx-tag" :class="{ 'is-bound': auth.wechatBound }">
+            {{ auth.wechatBound ? '已绑定微信' : '未绑定微信' }}
+          </text>
           <view class="account-sync-line">
             <text class="sync-live" :class="{ busy: syncing }">{{ conflictCount > 0 ? '有 ' + conflictCount + ' 条差异待处理' : (syncing ? '同步中...' : '已同步') }}</text>
             <view class="sync-live-btn" @click.stop="manualSyncNow"><text>立即同步</text></view>
           </view>
         </view>
-        <view class="account-logout-btn" @click="confirmLogout"><text>退出</text></view>
+        <view class="account-logout-btn" @click.stop="confirmLogout"><text>退出</text></view>
       </view>
 
       <!-- 差异清单入口（有冲突时显示） -->
@@ -118,6 +126,16 @@
         </view>
       </view>
     </view>
+
+    <!-- Phase 6B：个人资料弹窗（<page-container> 保持返回键拦截） -->
+    <view v-if="openProfileModal" class="pf-backdrop" @click="openProfileModal = false">
+      <ProfileModal
+        @close="openProfileModal = false"
+        @profile-updated="onProfileUpdated"
+      />
+    </view>
+    <!-- 个人资料弹窗的 page-container 拦截（与主壳平级） -->
+    <page-container :show="openProfileModal" @clickoverlay="openProfileModal = false" @afterleave="openProfileModal = false"></page-container>
   </view>
 </template>
 
@@ -127,10 +145,12 @@ import { useLedgerStore } from '../../store/ledger.js'
 import { useAuthStore } from '../../store/auth.js'
 import { useThemeStore } from '../../store/theme.js'
 import { readConflicts, runSync, scheduleSync, onSyncStateChange, isSyncing as __isSyncNow } from '../../services/syncEngine.js'
+import ProfileModal from '../../components/profile-modal.vue'
 
 
 export default {
   name: 'MinePage',
+  components: { ProfileModal },
 
   emits: ['open-ledger-sheet', 'open-category-mgr', 'open-type-mgr', 'open-auth', 'open-conflict', 'open-bill-import', 'open-backup'],
   setup() {
@@ -139,6 +159,7 @@ export default {
     const themeStore = useThemeStore()
     const syncing = ref(false)
     const conflictCount = ref(0)
+    const openProfileModal = ref(false)
     function userIdNow() { return auth.user && auth.user.id ? auth.user.id : null }
     function refreshSync() {
       const uid = userIdNow()
@@ -164,9 +185,13 @@ export default {
         },
       })
     }
+    function onProfileUpdated() {
+      // profile-modal 保存资料后，刷新同步状态（nickname/avatar 变更不影响同步游标）
+      refreshSync()
+    }
     const avatarText = computed(() => {
       const u = auth.user
-      const ch = (u && (u.username || u.email)) ? String(u.username || u.email).slice(0,1).toUpperCase() : '?'
+      const ch = (u && (u.nickname || u.username || u.email)) ? String(u.nickname || u.username || u.email).slice(0,1).toUpperCase() : '?'
       return ch
     })
 
@@ -188,7 +213,11 @@ export default {
       _unsub = onSyncStateChange(() => refreshSync())
       if (auth.isLoggedIn) scheduleSync(auth, store, userIdNow(), true)
     })
-    return { ledgerName, openXlsxTool, auth, confirmLogout, avatarText, syncing, conflictCount, manualSyncNow, themeStore, pickTheme }
+    return {
+      ledgerName, openXlsxTool, auth, confirmLogout, avatarText,
+      syncing, conflictCount, manualSyncNow, themeStore, pickTheme,
+      openProfileModal, onProfileUpdated,
+    }
   },
 }
 </script>
@@ -212,7 +241,29 @@ export default {
 .account-card { position: relative; overflow: hidden; }
 .account-card-authed { border-color: var(--xzb-ai-banner-border); background: var(--xzb-bg-card); }
 .account-icon { background: var(--xzb-ai-banner-bg) !important; }
-.mine-card-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--xzb-primary); color: var(--xzb-primary-text); display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; flex-shrink: 0; }
+.mine-card-avatar {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--xzb-primary); color: var(--xzb-primary-text);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 700; flex-shrink: 0;
+  overflow: hidden;
+}
+.mine-card-avatar-img {
+  width: 100%; height: 100%;
+}
+.account-wx-tag {
+  font-size: 11px;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  align-self: flex-start;
+  background: var(--xzb-bg-page);
+  color: var(--xzb-text-muted);
+}
+.account-wx-tag.is-bound {
+  background: #F0FAF4;
+  color: #07C160;
+}
 .account-sub { font-size: 11px; color: var(--xzb-text-muted); margin-top: 2px; }
 .account-login-btn { padding: 6px 10px; background: var(--xzb-primary); color: var(--xzb-primary-text); font-size: 12px; font-weight: 600; border-radius: var(--xzb-radius-btn); }
 .account-logout-btn { padding: 6px 10px; background: var(--xzb-expense-card-bg); color: var(--xzb-expense-card-text); font-size: 12px; font-weight: 600; border-radius: var(--xzb-radius-btn); cursor: pointer; }
@@ -266,5 +317,16 @@ export default {
   background: var(--xzb-primary); color: var(--xzb-primary-text);
   display: flex; align-items: center; justify-content: center;
   font-size: 13px; font-weight: 700; flex-shrink: 0;
+}
+
+/* Phase 6B：个人资料弹窗遮罩 */
+.pf-backdrop {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
 }
 </style>
