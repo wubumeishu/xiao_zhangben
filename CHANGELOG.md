@@ -4,6 +4,29 @@
 
 ---
 
+## 2026-12-10 · Phase 6B 线上修复：python-multipart 依赖 + page-container 多实例修复
+对应 commit：（本条）
+
+> 线上 Docker 启动崩溃（`RuntimeError: Form data requires "python-multipart" to be installed`）和微信开发者工具渲染层报错（`<page-container>: Only one instance can exist`）两个问题的修复。
+
+### 修复 1：后端缺 python-multipart
+- `server/requirements.txt` 补充 `python-multipart>=0.0.6`（FastAPI `UploadFile` / `Form` 字段必需依赖）
+- `server/tests/test_phase6b.py` 23 项全过确认
+
+### 修复 2：小程序 `<page-container>` 多实例
+- **根因**：`mine/index.vue` 内渲染了一个 `<page-container>`（用于 profile-modal 遮罩），而主壳 `pages/index/index.vue` 也有一个，`MinePage` 是主壳子组件，两者同时渲染 → 同一页面树下 2 个实例
+- **修复**：
+  - `mine/index.vue`：删除内部 `<page-container>` 和 `pf-backdrop` 节点，改为 emit `open-profile-modal` 事件
+  - `pages/index/index.vue`：新增 `showProfileModal` 状态，把 `ProfileModal` 渲染提升到主壳（复用主壳唯一的 `<page-container>`），`hasOpenModal` / `closeTopModal` 同步更新
+  - 编译产物 `pages/index/index.wxml` 中 `page-container` 出现次数 = **1**（符合微信小程序限制）
+
+### 验收
+- `pnpm lint` exit 0（0 error / 38 warning）；`pnpm build:mp-weixin` exit 0
+- 主包 933 KB（955 335 字节）< 1800 KB；分包 16.3 KB < 2048 KB
+- `git diff backup-before-mp-weixin -- client/ admin/` = 0 行
+
+---
+
 ## 2026-12-10 · Phase 6B：微信一键登录 + 双端账号互通 + 官方头像昵称组件
 对应 commit：（本条）
 

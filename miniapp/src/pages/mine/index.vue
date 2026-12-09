@@ -14,7 +14,7 @@
         </view>
         <view class="account-login-btn"><text>登录 / 注册</text></view>
       </view>
-      <view v-else class="mine-card account-card account-card-authed" @click="openProfileModal = true">
+      <view v-else class="mine-card account-card account-card-authed" @click="$emit('open-profile-modal')">
         <!-- Phase 6B：圆形头像（失败回退默认图标） -->
         <view class="mine-card-avatar">
           <image v-if="auth.avatarSrc" class="mine-card-avatar-img" :src="auth.avatarSrc" mode="aspectFill" />
@@ -127,15 +127,7 @@
       </view>
     </view>
 
-    <!-- Phase 6B：个人资料弹窗（<page-container> 保持返回键拦截） -->
-    <view v-if="openProfileModal" class="pf-backdrop" @click="openProfileModal = false">
-      <ProfileModal
-        @close="openProfileModal = false"
-        @profile-updated="onProfileUpdated"
-      />
-    </view>
-    <!-- 个人资料弹窗的 page-container 拦截（与主壳平级） -->
-    <page-container :show="openProfileModal" @clickoverlay="openProfileModal = false" @afterleave="openProfileModal = false"></page-container>
+    <!-- Phase 6B：个人资料弹窗由主壳 pages/index/index.vue 统一渲染（复用唯一 <page-container>） -->
   </view>
 </template>
 
@@ -145,21 +137,18 @@ import { useLedgerStore } from '../../store/ledger.js'
 import { useAuthStore } from '../../store/auth.js'
 import { useThemeStore } from '../../store/theme.js'
 import { readConflicts, runSync, scheduleSync, onSyncStateChange, isSyncing as __isSyncNow } from '../../services/syncEngine.js'
-import ProfileModal from '../../components/profile-modal.vue'
 
 
 export default {
   name: 'MinePage',
-  components: { ProfileModal },
 
-  emits: ['open-ledger-sheet', 'open-category-mgr', 'open-type-mgr', 'open-auth', 'open-conflict', 'open-bill-import', 'open-backup'],
+  emits: ['open-ledger-sheet', 'open-category-mgr', 'open-type-mgr', 'open-auth', 'open-conflict', 'open-bill-import', 'open-backup', 'open-profile-modal'],
   setup() {
     const store = useLedgerStore()
     const auth = useAuthStore()
     const themeStore = useThemeStore()
     const syncing = ref(false)
     const conflictCount = ref(0)
-    const openProfileModal = ref(false)
     function userIdNow() { return auth.user && auth.user.id ? auth.user.id : null }
     function refreshSync() {
       const uid = userIdNow()
@@ -185,10 +174,6 @@ export default {
         },
       })
     }
-    function onProfileUpdated() {
-      // profile-modal 保存资料后，刷新同步状态（nickname/avatar 变更不影响同步游标）
-      refreshSync()
-    }
     const avatarText = computed(() => {
       const u = auth.user
       const ch = (u && (u.nickname || u.username || u.email)) ? String(u.nickname || u.username || u.email).slice(0,1).toUpperCase() : '?'
@@ -200,10 +185,8 @@ export default {
       return l ? l.name : '默认账本'
     })
     function openXlsxTool() {
-      // 「工具」分包：主包零 xlsx 依赖，分包加载时才引 SheetJS
       uni.navigateTo({ url: '/pages-tools/xlsx-import' })
     }
-    // Phase 6A：主题外观即时切换 + 持久化 + 原生导航栏同步
     function pickTheme(id) {
       themeStore.setTheme(id)
       themeStore.applyNativeNavBar()
@@ -216,7 +199,6 @@ export default {
     return {
       ledgerName, openXlsxTool, auth, confirmLogout, avatarText,
       syncing, conflictCount, manualSyncNow, themeStore, pickTheme,
-      openProfileModal, onProfileUpdated,
     }
   },
 }
@@ -317,16 +299,5 @@ export default {
   background: var(--xzb-primary); color: var(--xzb-primary-text);
   display: flex; align-items: center; justify-content: center;
   font-size: 13px; font-weight: 700; flex-shrink: 0;
-}
-
-/* Phase 6B：个人资料弹窗遮罩 */
-.pf-backdrop {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0,0,0,.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
 }
 </style>

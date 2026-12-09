@@ -115,6 +115,7 @@
             @open-conflict="openConflictModal"
             @open-bill-import="onOpenBillImport"
             @open-backup="openBackupTool"
+            @open-profile-modal="showProfileModal = true"
           />
         </template>
       </scroll-view>
@@ -160,6 +161,11 @@
       <!-- 登录 / 注册弹层（账号体系，Local-First 不阻塞） -->
       <view v-if="showAuthModal" class="sheet-backdrop" @click="showAuthModal = false">
         <AuthModal @close="showAuthModal = false" />
+      </view>
+
+      <!-- Phase 6B：个人资料弹窗（复用主壳唯一 <page-container>） -->
+      <view v-if="showProfileModal" class="sheet-backdrop" @click="showProfileModal = false">
+        <ProfileModal @close="showProfileModal = false" />
       </view>
 
       <!-- PC 侧栏点击已登录状态：查看账号 / 退出 -->
@@ -233,6 +239,7 @@ import LedgerManager from '../../components/ledger-manager.vue'
 import CategoryManager from '../../components/category-manager.vue'
 import AccountTypeManager from '../../components/account-type-manager.vue'
 import AuthModal from '../../components/auth-modal.vue'
+import ProfileModal from '../../components/profile-modal.vue'
 import ConflictModal from '../../components/conflict-modal.vue'
 import MergeLedgerModal from '../../components/merge-ledger-modal.vue'
 import TransactionEditModal from '../../components/transaction-edit-modal.vue'
@@ -249,7 +256,7 @@ export default {
   components: {
     OverviewPage, TransactionsPage, BudgetPage, ReportsPage,
     AccountsPage, MinePage,
-    LedgerManager, CategoryManager, AccountTypeManager, AuthModal, ConflictModal, MergeLedgerModal, TransactionEditModal, BillImportModal,
+    LedgerManager, CategoryManager, AccountTypeManager, AuthModal, ProfileModal, ConflictModal, MergeLedgerModal, TransactionEditModal, BillImportModal,
   },
   setup() {
     const store = useLedgerStore()
@@ -281,14 +288,16 @@ export default {
     const showMergeModal = ref(false)
     const mergeInfo = ref({})
     const showBillImport = ref(false)
+    const showProfileModal = ref(false)
     // 弹窗栈：任意主页弹窗打开时拦截系统返回
     const hasOpenModal = computed(() =>
       showLedgerSheet.value || showCategoryManager.value || showTypeMgr.value ||
       showAuthModal.value || showAccountInfo.value || showConflictModal.value ||
-      showMergeModal.value || showBillImport.value
+      showMergeModal.value || showBillImport.value || showProfileModal.value
     )
     function closeTopModal() {
-      if (showConflictModal.value) showConflictModal.value = false
+      if (showProfileModal.value) showProfileModal.value = false
+      else if (showConflictModal.value) showConflictModal.value = false
       else if (showMergeModal.value) showMergeModal.value = false
       else if (showBillImport.value) showBillImport.value = false
       else if (showAuthModal.value) showAuthModal.value = false
@@ -509,7 +518,7 @@ export default {
       syncState, manualSync, openConflictModal, onConflictResolved,
       syncPillText, onSyncPillClick,
       syncStatusText,
-      showMergeModal, mergeInfo, showBillImport,
+      showMergeModal, mergeInfo, showBillImport, showProfileModal,
       navItems, tabItems,
       pageHostStyle,
       activeLedgerName, activeLedgerId, activePageTitle,
