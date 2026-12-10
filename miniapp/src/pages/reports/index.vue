@@ -21,12 +21,12 @@
       <view class="date-mid" @click="openYearPicker"><text>{{ yearLabel }}</text></view>
       <view class="date-arrow" @click="shiftYear(1)"><text>›</text></view>
     </view>
-    <!-- 有账月份 / 有账年份快捷胶囊 -->
+    <!-- 有账月份 / 有账年份快捷胶囊（is-last 显式去边框，禁 :last-child） -->
     <view class="pill-row" v-if="period === 'month'">
-      <view class="pill" :class="{ 'is-on': m === selMonth }" v-for="m in activeMonths" :key="m" @click="selMonth = m"><text>{{ m }}</text></view>
+      <view class="pill" :class="{ 'is-on': m === selMonth, 'is-last': m === activeMonths[activeMonths.length - 1] }" v-for="m in activeMonths" :key="m" @click="selMonth = m"><text>{{ m }}</text></view>
     </view>
     <view class="pill-row" v-else>
-      <view class="pill" :class="{ 'is-on': y === selYear }" v-for="y in activeYears" :key="y" @click="selYear = y"><text>{{ y }}年</text></view>
+      <view class="pill" :class="{ 'is-on': y === selYear, 'is-last': y === activeYears[activeYears.length - 1] }" v-for="y in activeYears" :key="y" @click="selYear = y"><text>{{ y }}年</text></view>
     </view>
     <!-- 支出 / 收入 / 结余 三项总额 -->
     <view class="stat-row">
@@ -88,7 +88,7 @@
         </view>
         <view v-if="aiResult[selMonth].suggestion" class="ai-analysis-suggestion">
           <text class="ai-analysis-section-label">实操建议</text>
-          <text>{{ aiResult[selMonth].suggestion }}</text>
+          <text class="ai-analysis-suggestion-body">{{ aiResult[selMonth].suggestion }}</text>
         </view>
         <text v-if="aiResult[selMonth].cached" class="ai-analysis-cached">命中缓存</text>
       </view>
@@ -97,21 +97,21 @@
       </view>
     </view>
 
-    <!-- 分类分析：全部（收支同看）/ 支出 / 收入 -->
+    <!-- 分类分析：全部（收支同看）/ 支出 / 收入（is-last 显式去右边框） -->
     <view class="seg-row">
       <view class="seg-group">
         <view class="seg-item" :class="{ 'is-active': catMode === 'all' }" @click="catMode = 'all'"><text>全部</text></view>
         <view class="seg-item" :class="{ 'is-active': catMode === 'expense', 'is-expense': catMode === 'expense' }" @click="catMode = 'expense'"><text>支出</text></view>
-        <view class="seg-item" :class="{ 'is-active': catMode === 'income', 'is-income': catMode === 'income' }" @click="catMode = 'income'"><text>收入</text></view>
+        <view class="seg-item seg-item-last" :class="{ 'is-active': catMode === 'income', 'is-income': catMode === 'income' }" @click="catMode = 'income'"><text>收入</text></view>
       </view>
     </view>
-    <!-- PC 左右两列 / 手机上下两块 -->
+    <!-- PC 左右两列 / 手机上下两块（cat-card 显式类替代 > 子代选择器） -->
     <view class="cat-grid">
-      <view v-if="catMode === 'all' || catMode === 'expense'" class="chart-card">
+      <view v-if="catMode === 'all' || catMode === 'expense'" class="chart-card cat-card">
         <text class="chart-title">支出分类</text>
         <EChartBox v-if="expenseDonutOption" :theme-tokens="themeStore.chartTokens" :option="expenseDonutOption" height="200px" />
         <view class="rank-list">
-          <view v-for="(r, i) in expenseRank" :key="r.id" class="rank-item" @click="toggleRank(r.id)">
+          <view v-for="(r, i) in expenseRank" :key="r.id" class="rank-item" :class="{ 'is-last': i === expenseRank.length - 1 }" @click="toggleRank(r.id)">
             <text class="rank-no" :class="{ top3: i < 3 }">{{ i + 1 }}</text>
             <view class="rank-icon" :style="{ background: r.color + '18', color: r.color }"><text>{{ r.icon }}</text></view>
             <view class="rank-info"><text class="rank-name">{{ r.name }}</text>
@@ -122,11 +122,11 @@
           <view v-if="expenseRank.length === 0" class="empty"><text>暂无支出</text></view>
         </view>
       </view>
-      <view v-if="catMode === 'all' || catMode === 'income'" class="chart-card">
+      <view v-if="catMode === 'all' || catMode === 'income'" class="chart-card cat-card">
         <text class="chart-title">收入分类</text>
         <EChartBox v-if="incomeDonutOption" :theme-tokens="themeStore.chartTokens" :option="incomeDonutOption" height="200px" />
         <view class="rank-list">
-          <view v-for="(r, i) in incomeRank" :key="r.id" class="rank-item" @click="toggleRank(r.id)">
+          <view v-for="(r, i) in incomeRank" :key="r.id" class="rank-item" :class="{ 'is-last': i === incomeRank.length - 1 }" @click="toggleRank(r.id)">
             <text class="rank-no" :class="{ top3: i < 3 }">{{ i + 1 }}</text>
             <view class="rank-icon" :style="{ background: r.color + '18', color: r.color }"><text>{{ r.icon }}</text></view>
             <view class="rank-info"><text class="rank-name">{{ r.name }}</text>
@@ -482,6 +482,7 @@ export default {
       nwScope, nwNow, nwChange, netWorthOption,
       toggleRank, fmt,
       themeStore,
+      authStore,
       aiLoading, aiResult, generateAnalysis,
     }
   },
@@ -493,32 +494,41 @@ export default {
 .page-head { padding: 16px 16px 8px; }
 .page-title { font-size: 20px; font-weight: 700; color: var(--xzb-text-primary); }
 
+/* 简化顶部三层控件视觉权重：分段切换白卡（无边框靠阴影），突出当前日期 */
 .seg-row { display: flex; gap: 10px; padding: 0 16px 10px; }
-.seg-group { display: flex; background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-btn); overflow: hidden; box-shadow: var(--xzb-shadow-card); }
+.seg-group { display: flex; background: var(--xzb-bg-card); border: none; border-radius: var(--xzb-radius-btn); overflow: hidden; box-shadow: var(--xzb-shadow-card); }
 .seg-item { padding: 7px 16px; font-size: 13px; color: var(--xzb-text-secondary); cursor: pointer; background: var(--xzb-bg-card); border-right: 1px solid var(--xzb-border); }
-.seg-item:last-child { border-right: none; }
+/* 显式去右边框（禁 :last-child，小程序组件 wxss 不允许结构性伪类） */
+.seg-item-last { border-right: none; }
 .seg-item.is-active { background: var(--xzb-primary-bg); color: var(--xzb-primary); font-weight: 600; }
 .seg-item.is-expense.is-active { background: var(--xzb-expense-card-bg); color: var(--xzb-expense-card-text); }
 .seg-item.is-income.is-active { background: var(--xzb-income-card-bg); color: var(--xzb-income-card-text); }
 
+/* 突出当前日期：主色实底白字，弱化辅助箭头（浅灰底无边框） */
 .date-row { display: flex; align-items: center; gap: 10px; padding: 0 16px 6px; }
-.date-arrow { width: 34px; height: 30px; border-radius: var(--xzb-radius-btn); background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--xzb-text-secondary); font-size: 18px; line-height: 1; }
-.date-arrow:active { background: var(--xzb-bg-subtle); }
-.date-mid { flex: 1; text-align: center; font-size: 15px; font-weight: 700; color: var(--xzb-text-primary); padding: 6px 0; cursor: pointer; background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-btn); }
+.date-arrow { width: 34px; height: 30px; border-radius: var(--xzb-radius-btn); background: var(--xzb-bg-subtle); border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--xzb-text-secondary); font-size: 18px; line-height: 1; }
+.date-arrow:active { background: var(--xzb-bg-card); }
+/* 当前日期主色实底 + 白字（突出） */
+.date-mid { flex: 1; text-align: center; font-size: 15px; font-weight: 700; color: var(--xzb-primary-text, #FFFFFF); padding: 6px 0; cursor: pointer; background: var(--xzb-primary, #2563EB); border: none; border-radius: var(--xzb-radius-btn); }
 
+/* 弱化辅助胶囊：无边框浅灰底（仅 is-on 主色实底白字保留） */
 .pill-row { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 12px; }
-.pill { padding: 5px 12px; border-radius: 14px; font-size: 12px; color: var(--xzb-text-secondary); background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); cursor: pointer; font-variant-numeric: tabular-nums; }
-.pill.is-on { background: var(--xzb-primary); border-color: var(--xzb-primary); color: var(--xzb-primary-text); font-weight: 600; }
+.pill { padding: 5px 12px; border-radius: 14px; font-size: 12px; color: var(--xzb-text-secondary); background: var(--xzb-bg-subtle); border: none; cursor: pointer; font-variant-numeric: tabular-nums; }
+/* 显式去边框（最后一颗胶囊更轻） */
+.pill.is-last { background: var(--xzb-bg-subtle); }
+.pill.is-on { background: var(--xzb-primary); border: none; color: var(--xzb-primary-text); font-weight: 600; }
+.pill.is-on.is-last { background: var(--xzb-primary); border: none; }
 
 .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 16px 12px; }
-.stat-card { background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-card); padding: 12px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--xzb-shadow-card); }
+/* 去厚重 1px 边框，靠柔和阴影与留白分区 */
+.stat-card { background: var(--xzb-bg-card); border: none; border-radius: var(--xzb-radius-card); padding: 12px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--xzb-shadow-card); }
 .stat-label { font-size: 11px; color: var(--xzb-text-muted); }
 .stat-value { font-size: 17px; font-weight: 700; color: var(--xzb-text-primary); font-variant-numeric: tabular-nums; }
 .stat-value.expense { color: var(--xzb-expense-text, #EF4444); }
 .stat-value.income { color: var(--xzb-income-text, #10B981); }
 .stat-value.neutral { color: var(--xzb-text-primary); }
 
-.chart-card { background: var(--xzb-bg-card); border: 1px solid var(--xzb-border); border-radius: var(--xzb-radius-card); padding: 14px; margin: 0 16px 12px; box-shadow: var(--xzb-shadow-card); }
+.chart-card { background: var(--xzb-bg-card); border: none; border-radius: var(--xzb-radius-card); padding: 14px; margin: 0 16px 12px; box-shadow: var(--xzb-shadow-card); }
 .chart-title { font-size: 13px; font-weight: 700; color: var(--xzb-text-primary); margin-bottom: 10px; display: block; }
 /* 净资产变化卡片 */
 .nw-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
@@ -535,12 +545,12 @@ export default {
 .nw-hint { display: block; font-size: 10px; color: var(--xzb-text-muted); margin-top: 8px; }
 .empty { text-align: center; padding: 24px; color: var(--xzb-text-muted); font-size: 13px; }
 
-/* Phase 6C-2b：AI 财务分析卡 */
+/* Phase 6C-2b：AI 财务分析卡（对齐全局大圆角柔光语言：淡蓝柔和底 + 无边框 + 柔和阴影） */
 .ai-analysis-card {
   background: var(--xzb-ai-banner-bg, #EFF6FF);
-  border: 1px solid var(--xzb-ai-banner-border, #BFDBFE);
-  border-radius: var(--xzb-radius-card, 12px);
-  box-shadow: var(--xzb-shadow-card, 0 1px 2px rgba(17, 24, 39, 0.04));
+  border: none;
+  border-radius: var(--xzb-radius-card, 16px);
+  box-shadow: var(--xzb-shadow-card, 0 4px 16px rgba(15, 23, 42, 0.04));
   padding: 14px;
   margin: 0 16px 12px;
 }
@@ -610,7 +620,8 @@ export default {
   flex-direction: column;
   gap: 4px;
 }
-.ai-analysis-suggestion text:last-child {
+/* 显式类替代 text:last-child（小程序组件 wxss 禁止标签选择器） */
+.ai-analysis-suggestion-body {
   font-size: 12px;
   color: var(--xzb-text-primary, #111827);
   line-height: 1.5;
@@ -628,14 +639,16 @@ export default {
 }
 
 .cat-grid { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 12px; }
-.cat-grid > .chart-card { margin: 0; }
+/* 显式类替代 > 子代选择器（小程序组件 wxss 禁止组合器） */
+.cat-card { margin: 0; }
 @media (min-width: 768px) {
   .cat-grid { flex-direction: row; }
-  .cat-grid > .chart-card { flex: 1; }
+  .cat-card { flex: 1; }
 }
 .rank-list { margin-top: 8px; }
 .rank-item { border-bottom: 1px solid var(--xzb-bg-subtle); padding: 8px 0; cursor: pointer; display: flex; align-items: center; gap: 10px; }
-.rank-item:last-child { border-bottom: none; }
+/* 显式去底线（禁 :last-child） */
+.rank-item.is-last { border-bottom: none; }
 .rank-no { width: 20px; height: 20px; background: var(--xzb-bg-subtle); border-radius: 50%; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; color: var(--xzb-text-secondary); flex-shrink: 0; }
 .rank-no.top3 { background: var(--xzb-primary-bg); color: var(--xzb-primary); }
 .rank-icon { width: 30px; height: 30px; border-radius: var(--xzb-radius-btn); display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }

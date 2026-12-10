@@ -16,7 +16,7 @@
       </text>
     </view>
 
-    <!-- 账户列表 -->
+    <!-- 账户列表（上下两层结构：上层 图标+名称/类型 + 余额/编辑；下层 合规双胶囊） -->
     <view class="acct-list">
       <view
         v-for="a in accounts"
@@ -24,52 +24,58 @@
         class="acct-card"
         @click="viewAccount(a.id)"
       >
-        <view class="acct-icon"><text>💳</text></view>
-        <view class="acct-info">
-          <text class="acct-name">{{ a.name }}</text>
-          <text class="acct-type">{{ a.type }}</text>
-          <!-- Phase 6C-2b：合规状态标签 -->
-          <view class="acct-status-row">
-            <view class="acct-status-pill acct-status-pill-green">
-              <text>余额联动已开启</text>
-            </view>
-            <view class="acct-status-pill" :class="syncStatusClass">
-              <text>{{ syncStatusLabel }}</text>
+        <!-- 上层：图标 + 名称/类型 + 余额 + 编辑 -->
+        <view class="acct-row">
+          <view class="acct-icon" :style="acctIconStyle(a)">
+            <text>{{ acctSymbol(a) }}</text>
+          </view>
+          <view class="acct-info">
+            <text class="acct-name">{{ a.name }}</text>
+            <text class="acct-type">{{ a.type }}</text>
+          </view>
+          <view class="acct-right">
+            <text class="acct-balance" :class="{ negative: balOf(a.id) < 0 }">
+              {{ balOf(a.id) < 0 ? '-' : '' }}¥{{ fmt(Math.abs(balOf(a.id))) }}
+            </text>
+            <view class="acct-edit" @click.stop="openEdit(a)">
+              <text>编辑</text>
             </view>
           </view>
         </view>
-        <view class="acct-right">
-          <text class="acct-balance" :class="{ negative: balOf(a.id) < 0 }">
-            {{ balOf(a.id) < 0 ? '-' : '' }}¥{{ fmt(Math.abs(balOf(a.id))) }}
-          </text>
-          <view class="acct-edit" @click.stop="openEdit(a)">
-            <text>编辑</text>
-          </view>
-        </view>
-      </view>
-    </view>
 
-    <!-- 单账户流水（展开后显示） -->
-    <view v-if="activeAccount" class="acct-detail">
-      <view class="acct-detail-head">
-        <text class="acct-detail-title">{{ activeAccountName }}</text>
-        <view class="acct-detail-close" @click="activeAccount = null">
-          <text>收起</text>
+        <!-- 下层：合规状态胶囊独立一行（彻底杜绝换行错位） -->
+        <view class="acct-status-row">
+          <view class="acct-status-pill acct-status-pill-green">
+            <text>余额联动已开启</text>
+          </view>
+          <view class="acct-status-pill" :class="syncStatusClass">
+            <text>{{ syncStatusLabel }}</text>
+          </view>
         </view>
-      </view>
-      <view v-for="t in accountTransactions" :key="t.id" class="acct-detail-item" @click="openTxEdit(t)">
-        <view class="detail-left">
-          <text class="detail-type" :class="t.type">
-            {{ t.type === 'income' ? '收入' : t.type === 'expense' ? '支出' : '转账' }}
-          </text>
-          <text class="detail-time" v-if="displayTime(t.occurred_at)">{{ displayTime(t.occurred_at) }}</text>
+
+        <!-- 展开的单账户流水：融合在卡片下半部（同圆角语言 + 极淡分割线） -->
+        <view v-if="activeAccount === a.id" class="acct-detail">
+          <view class="acct-detail-head">
+            <text class="acct-detail-title">{{ a.name }} · 流水</text>
+            <view class="acct-detail-close" @click.stop="activeAccount = null">
+              <text>收起</text>
+            </view>
+          </view>
+          <view v-for="(t, ti) in filteredAccountTransactions(a.id)" :key="t.id" class="acct-detail-item" :class="{ 'is-last': ti === filteredAccountTransactions(a.id).length - 1 }" @click.stop="openTxEdit(t, a)">
+            <view class="detail-left">
+              <text class="detail-type" :class="t.type">
+                {{ t.type === 'income' ? '收入' : t.type === 'expense' ? '支出' : '转账' }}
+              </text>
+              <text class="detail-time" v-if="displayTime(t.occurred_at)">{{ displayTime(t.occurred_at) }}</text>
+            </view>
+            <text class="detail-amount" :class="t.type">
+              {{ t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '' }}¥{{ fmt(t.amount) }}
+            </text>
+          </view>
+          <view v-if="filteredAccountTransactions(a.id).length === 0" class="acct-detail-empty">
+            <text>该账户暂无流水</text>
+          </view>
         </view>
-        <text class="detail-amount" :class="t.type">
-          {{ t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '' }}¥{{ fmt(t.amount) }}
-        </text>
-      </view>
-      <view v-if="accountTransactions.length === 0" class="acct-detail-empty">
-        <text>该账户暂无流水</text>
       </view>
     </view>
 
@@ -161,23 +167,45 @@ export default {
 
     // 单账户流水
     const activeAccount = ref(null)
-    const activeAccountName = computed(() => {
-      if (!activeAccount.value) return ''
-      const a = accounts.value.find((x) => x.id === activeAccount.value)
-      return a ? a.name : ''
-    })
-    const accountTransactions = computed(() => {
-      if (!activeAccount.value) return []
-      return sortDescByOccurredAt(store.activeTransactions.filter(
-        (t) => (t.account_id === activeAccount.value || t.target_account_id === activeAccount.value) && t.type !== 'transfer'
-      ))
-    })
-    function openTxEdit(t) {
+    function openTxEdit(t, acct) {
       // 编辑入口来自单账户流水：传入当前账户，限制可改账户
-      store.openEditTransaction(t, accounts.value.find((a) => a.id === activeAccount.value) || null)
+      store.openEditTransaction(t, acct || null)
+    }
+    // 按账户过滤流水（展开在账户卡片下半部）
+    function filteredAccountTransactions(id) {
+      if (!id) return []
+      return sortDescByOccurredAt(store.activeTransactions.filter(
+        (t) => (t.account_id === id || t.target_account_id === id) && t.type !== 'transfer'
+      ))
     }
     function viewAccount(id) {
       activeAccount.value = activeAccount.value === id ? null : id
+    }
+
+    // 账户图标差异化：按名称/类型关键词映射柔和底色块 + 简洁符号
+    function acctSymbol(a) {
+      const key = String((a.name || '') + ' ' + (a.type || '')).toLowerCase()
+      if (key.indexOf('微信') >= 0 || key.indexOf('wechat') >= 0) return '微'
+      if (key.indexOf('支付宝') >= 0 || key.indexOf('alipay') >= 0) return '支'
+      if (key.indexOf('现金') >= 0 || key.indexOf('cash') >= 0) return '💵'
+      if (key.indexOf('信用卡') >= 0 || key.indexOf('credit') >= 0) return '卡'
+      if (key.indexOf('银行卡') >= 0 || key.indexOf('储蓄') >= 0 || key.indexOf('bank') >= 0 || key.indexOf('卡') >= 0) return '🏦'
+      return '💳'
+    }
+    function acctIconStyle(a) {
+      const key = String((a.name || '') + ' ' + (a.type || '')).toLowerCase()
+      // 柔和底色 + 对应文字色（纯 CSS，零图片）
+      if (key.indexOf('微信') >= 0 || key.indexOf('wechat') >= 0)
+        return { background: 'rgba(16,185,129,0.12)', color: '#059669' }
+      if (key.indexOf('支付宝') >= 0 || key.indexOf('alipay') >= 0)
+        return { background: 'rgba(37,99,235,0.12)', color: '#2563EB' }
+      if (key.indexOf('现金') >= 0 || key.indexOf('cash') >= 0)
+        return { background: 'rgba(245,158,11,0.12)', color: '#B45309' }
+      if (key.indexOf('信用卡') >= 0 || key.indexOf('credit') >= 0)
+        return { background: 'rgba(139,92,246,0.12)', color: '#7C3AED' }
+      if (key.indexOf('银行卡') >= 0 || key.indexOf('储蓄') >= 0 || key.indexOf('bank') >= 0 || key.indexOf('卡') >= 0)
+        return { background: 'rgba(37,99,235,0.10)', color: '#1D4ED8' }
+      return { background: 'var(--xzb-bg-subtle, #F7F8FA)', color: 'var(--xzb-text-secondary, #6B7280)' }
     }
 
     // 新建 / 编辑
@@ -282,7 +310,8 @@ export default {
 
     return {
       accounts, totalBalance, fmt, balOf,
-      activeAccount, activeAccountName, accountTransactions, viewAccount, openTxEdit, displayTime,
+      activeAccount, filteredAccountTransactions, viewAccount, openTxEdit, displayTime,
+      acctSymbol, acctIconStyle,
       showSheet, editingId, form, allTypes,
       openCreate, openEdit, onTypePick, doSave, confirmDelete,
       themeStore,
@@ -326,63 +355,33 @@ export default {
 }
 .net-value.negative { color: var(--xzb-net-card-text); }
 
-.acct-list { padding: 0 16px; display: flex; flex-direction: column; gap: 8px; }
+.acct-list { padding: 0 16px; display: flex; flex-direction: column; gap: 10px; }
+/* 上下两层结构：上层 图标+名称/类型+余额/编辑；下层 合规双胶囊 */
 .acct-card {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; flex-direction: column; gap: 8px;
   background: var(--xzb-bg-card);
-  border: 1px solid var(--xzb-border);
+  border: none;
   border-radius: var(--xzb-radius-card);
   box-shadow: var(--xzb-shadow-card);
   padding: 14px;
   cursor: pointer;
 }
 .acct-card:active { background: var(--xzb-bg-subtle); }
+/* 上层行 */
+.acct-row {
+  display: flex; align-items: center; gap: 12px;
+}
 .acct-icon {
-  width: 40px; height: 40px; border-radius: var(--xzb-radius-btn);
-  background: var(--xzb-bg-subtle);
+  width: 42px; height: 42px;
+  border-radius: var(--xzb-radius-btn);
   display: flex; align-items: center; justify-content: center;
-  font-size: 18px;
+  font-size: 16px; font-weight: 700;
+  flex-shrink: 0;
 }
 .acct-info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .acct-name { font-size: 14px; font-weight: 600; color: var(--xzb-text-primary); }
 .acct-type { font-size: 11px; color: var(--xzb-text-muted); }
-
-/* Phase 6C-2b：合规状态标签 */
-.acct-status-row {
-  display: flex;
-  gap: 4px;
-  margin-top: 4px;
-  flex-wrap: wrap;
-}
-.acct-status-pill {
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 10px;
-  font-weight: 500;
-  border: 1px solid transparent;
-}
-.acct-status-pill-green {
-  background: rgba(16, 185, 129, 0.1);
-  color: var(--xzb-income-text, #10B981);
-  border-color: rgba(16, 185, 129, 0.2);
-}
-.acct-status-pill-blue {
-  background: var(--xzb-primary-bg, #EFF6FF);
-  color: var(--xzb-primary-soft-text, #2563EB);
-  border-color: var(--xzb-ai-banner-border, #BFDBFE);
-}
-.acct-status-pill-gray {
-  background: var(--xzb-bg-subtle, #F7F8FA);
-  color: var(--xzb-text-secondary, #6B7280);
-  border-color: var(--xzb-border, #EAEDF2);
-}
-.acct-status-pill-red {
-  background: rgba(239, 68, 68, 0.08);
-  color: var(--xzb-expense-text, #EF4444);
-  border-color: rgba(239, 68, 68, 0.2);
-}
-
-.acct-right { display: flex; align-items: center; gap: 8px; }
+.acct-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .acct-balance {
   font-size: 16px; font-weight: 700;
   color: var(--xzb-text-primary);
@@ -400,17 +399,49 @@ export default {
 }
 .acct-edit:active { background: var(--xzb-primary-bg); }
 
+/* 下层合规胶囊（独立一行，彻底杜绝换行错位） */
+.acct-status-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.acct-status-pill {
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 10px;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+.acct-status-pill-green {
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--xzb-income-text, #10B981);
+  border-color: rgba(16, 185, 129, 0.2);
+}
+.acct-status-pill-blue {
+  background: var(--xzb-primary-bg, #EFF6FF);
+  color: var(--xzb-primary-soft-text, #2563EB);
+  border-color: var(--xzb-ai-banner-border, #BFDBFE);
+}
+.acct-status-pill-gray {
+  background: var(--xzb-bg-subtle, #F7F8FA);
+  color: var(--xzb-text-secondary, #6B7280);
+  border-color: var(--xzb-border, #F0F2F5);
+}
+.acct-status-pill-red {
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--xzb-expense-text, #EF4444);
+  border-color: rgba(239, 68, 68, 0.2);
+}
+
+/* 展开流水：融合在账户卡片下半部（同圆角语言 + 极淡分割线） */
 .acct-detail {
-  margin: 12px 16px;
-  background: var(--xzb-bg-card);
-  border: 1px solid var(--xzb-border);
-  border-radius: var(--xzb-radius-card);
-  box-shadow: var(--xzb-shadow-card);
-  padding: 12px;
+  border-top: 1px solid var(--xzb-bg-subtle);
+  padding-top: 10px;
+  margin-top: 2px;
 }
 .acct-detail-head {
   display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .acct-detail-title { font-size: 14px; font-weight: 700; color: var(--xzb-text-primary); }
 .acct-detail-close {
@@ -425,7 +456,8 @@ export default {
   border-bottom: 1px solid var(--xzb-bg-subtle);
   font-size: 13px;
 }
-.acct-detail-item:last-child { border-bottom: none; }
+/* 显式去底线（禁 :last-child） */
+.acct-detail-item.is-last { border-bottom: none; }
 .detail-left { display: flex; align-items: center; gap: 6px; }
 .detail-type { color: var(--xzb-text-secondary); }
 .detail-time { font-size: 11px; color: var(--xzb-text-muted); font-variant-numeric: tabular-nums; }

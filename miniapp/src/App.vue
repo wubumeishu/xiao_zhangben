@@ -58,10 +58,10 @@ page, .theme-pure-white {
   --xzb-bg-page: #F7F8FA;
   --xzb-bg-card: #FFFFFF;
   --xzb-bg-subtle: #F7F8FA;
-  --xzb-border: #EAEDF2;
-  --xzb-shadow-card: 0 1px 2px rgba(17, 24, 39, 0.04);
-  --xzb-radius-card: 12px;
-  --xzb-radius-btn: 8px;
+  --xzb-border: #F0F2F5;
+  --xzb-shadow-card: 0 4px 16px rgba(15, 23, 42, 0.04);
+  --xzb-radius-card: 16px;
+  --xzb-radius-btn: 10px;
   --xzb-text-primary: #111827;
   --xzb-text-secondary: #6B7280;
   --xzb-text-muted: #9CA3AF;

@@ -49,61 +49,22 @@
       </view>
     </view>
 
-    <!-- 同步开关 + 分类 + 元数据：中间可滚动区 -->
+    <!-- 同步开关 + 分类 + 元数据：中间可滚动区（sync 开关并入 meta 行，与 meta 统一滚动） -->
     <scroll-view class="add-scroll" scroll-y>
-    <view class="sync-row">
-      <view class="sync-row-left">
-        <text class="sync-label">同步到账户余额</text>
-        <text v-if="!form.affectsAccount" class="sync-hint">仅补录历史流水，不增减账户余额</text>
-      </view>
-      <switch
-        :checked="form.affectsAccount"
-        style="transform: scale(0.8); transform-origin: right center;"
-        color="#2563EB"
-        @change="onSyncToggle"
-      />
-    </view>
-
-    <!-- 分类网格（4 列）—— 支出/收入 -->
-    <view v-if="form.type !== 'transfer'" class="cat-grid">
-      <view
-        v-for="c in filteredCategories"
-        :key="c.id"
-        class="cat-cell"
-        :class="{ 'is-selected': form.categoryId === c.id }"
-        @click="form.categoryId = c.id"
-      >
-        <view class="cat-cell-icon" :style="catIconStyle(c)">
-          <text>{{ c.icon }}</text>
+    <view v-if="form.type !== 'transfer'" class="meta-rows">
+      <view class="meta-row meta-row-sync">
+        <view class="sync-row-left">
+          <text class="sync-label">同步到账户余额</text>
+          <text v-if="!form.affectsAccount" class="sync-hint">仅补录历史流水，不增减账户余额</text>
         </view>
-        <text class="cat-cell-name">{{ c.name }}</text>
+        <switch
+          :checked="form.affectsAccount"
+          style="transform: scale(0.8); transform-origin: right center;"
+          color="#2563EB"
+          @change="onSyncToggle"
+        />
       </view>
-    </view>
 
-    <!-- 转账：源/目标账户 -->
-    <view v-if="form.type === 'transfer'" class="transfer-rows">
-      <view class="tr-row">
-        <text class="tr-label">从</text>
-        <picker :range="accountNames" @change="onTransferFromPick">
-          <view class="tr-picker">
-            <text class="tr-picker-text" :class="{ 'is-placeholder': !form.accountId }">{{ nameOf(form.accountId) || '选择转出账户' }}</text>
-            <text class="tr-picker-arrow">▾</text>
-          </view>
-        </picker>
-      </view>
-      <view class="tr-row">
-        <text class="tr-label">到</text>
-        <picker :range="accountNames" @change="onTransferToPick">
-          <view class="tr-picker">
-            <text class="tr-picker-text" :class="{ 'is-placeholder': !form.targetAccountId }">{{ nameOf(form.targetAccountId) || '选择转入账户' }}</text>
-            <text class="tr-picker-arrow">▾</text>
-          </view>
-        </picker>
-      </view>
-    </view>
-
-    <!-- 非转账：账户 + 日期 + 备注 -->
-    <view v-else class="meta-rows">
       <view class="meta-row" @click="showAccountPicker = true">
         <text class="meta-label">账户</text>
         <text class="meta-value" :class="{ 'is-placeholder': !form.accountId }">{{ nameOf(form.accountId) || '请选择账户' }}</text>
@@ -119,9 +80,61 @@
         <text class="meta-value">{{ form.time || '不指定' }}</text>
         <text class="meta-arrow">›</text>
       </view>
-      <view class="meta-row">
+      <view class="meta-row meta-row-note">
         <text class="meta-label">备注</text>
         <input class="meta-input" v-model="form.note" placeholder="添加备注（可选）" placeholder-class="meta-input-ph" />
+      </view>
+    </view>
+
+    <view v-else class="meta-rows">
+      <view class="meta-row meta-row-sync">
+        <view class="sync-row-left">
+          <text class="sync-label">同步到账户余额</text>
+          <text v-if="!form.affectsAccount" class="sync-hint">仅补录历史流水，不增减账户余额</text>
+        </view>
+        <switch
+          :checked="form.affectsAccount"
+          style="transform: scale(0.8); transform-origin: right center;"
+          color="#2563EB"
+          @change="onSyncToggle"
+        />
+      </view>
+
+      <view class="transfer-rows">
+        <view class="tr-row">
+          <text class="tr-label">从</text>
+          <picker :range="accountNames" @change="onTransferFromPick">
+            <view class="tr-picker">
+              <text class="tr-picker-text" :class="{ 'is-placeholder': !form.accountId }">{{ nameOf(form.accountId) || '选择转出账户' }}</text>
+              <text class="tr-picker-arrow">▾</text>
+            </view>
+          </picker>
+        </view>
+        <view class="tr-row">
+          <text class="tr-label">到</text>
+          <picker :range="accountNames" @change="onTransferToPick">
+            <view class="tr-picker">
+              <text class="tr-picker-text" :class="{ 'is-placeholder': !form.targetAccountId }">{{ nameOf(form.targetAccountId) || '选择转入账户' }}</text>
+              <text class="tr-picker-arrow">▾</text>
+            </view>
+          </picker>
+        </view>
+      </view>
+    </view>
+
+    <!-- 分类网格（4 列，无 max-height，随外层 scroll-view 统一流畅滚动，禁双层嵌套滚动） -->
+    <view v-if="form.type !== 'transfer'" class="cat-grid">
+      <view
+        v-for="c in filteredCategories"
+        :key="c.id"
+        class="cat-cell"
+        :class="{ 'is-selected': form.categoryId === c.id }"
+        @click="form.categoryId = c.id"
+      >
+        <view class="cat-cell-icon" :style="catIconStyle(c)">
+          <text>{{ c.icon }}</text>
+        </view>
+        <text class="cat-cell-name">{{ c.name }}</text>
       </view>
     </view>
 
@@ -260,7 +273,7 @@ export default {
     }
     function typeActiveStyle(key) {
       const c = typeColor(key)
-      return { background: c, color: '#FFFFFF', borderColor: c }
+      return { background: c, color: 'var(--xzb-primary-text, #FFFFFF)', borderColor: c }
     }
     const store = useLedgerStore()
     // 独立路由页：确保 store + db 初始化（路由页不继承主壳 init）
@@ -584,15 +597,15 @@ export default {
 
 .type-seg {
   display: flex; gap: 8px;
-  padding: 10px 16px 8px;
+  padding: 8px 16px 6px;
   background: var(--xzb-nav-bg);
   border-bottom: 1px solid var(--xzb-border);
   flex-shrink: 0;
 }
 .type-seg-item {
   flex: 1; text-align: center;
-  padding: 8px 0; border-radius: var(--xzb-radius-btn);
-  font-size: 14px; font-weight: 600;
+  padding: 7px 0; border-radius: var(--xzb-radius-btn);
+  font-size: 13px; font-weight: 600;
   cursor: pointer;
   transition: all 0.15s;
   background: var(--xzb-bg-card);
@@ -603,13 +616,13 @@ export default {
 
 .amount-display {
   display: flex; align-items: baseline; justify-content: center;
-  padding: 12px 16px 10px;
+  padding: 10px 16px 8px;
   background: var(--xzb-nav-bg);
   flex-shrink: 0;
 }
-.amount-symbol { font-size: 22px; color: var(--xzb-text-secondary); font-weight: 600; }
+.amount-symbol { font-size: 20px; color: var(--xzb-text-secondary); font-weight: 600; }
 .amount-value {
-  font-size: 40px; font-weight: 700; color: var(--xzb-text-primary);
+  font-size: 36px; font-weight: 700; color: var(--xzb-text-primary);
   margin-left: 4px;
   font-variant-numeric: tabular-nums;
 }
@@ -706,11 +719,13 @@ export default {
   color: var(--xzb-primary-text, #FFFFFF);
 }
 
-.sync-row {
+/* 同步开关并入 meta 表单行（不再独立占满顶部固定区） */
+.meta-row-sync {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 16px;
-  background: var(--xzb-nav-bg);
-  border-top: 1px solid var(--xzb-border);
+  gap: 10px;
+  padding: 11px 16px;
+  background: var(--xzb-bg-card);
+  border-bottom: 1px solid var(--xzb-bg-subtle);
 }
 .sync-row-left { display: flex; flex-direction: column; gap: 3px; }
 .sync-label { font-size: 13px; color: var(--xzb-text-primary); font-weight: 500; }
@@ -720,11 +735,10 @@ export default {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
-  padding: 14px 16px;
+  padding: 12px 16px 14px;
   background: var(--xzb-bg-card);
   border-top: 1px solid var(--xzb-border);
-  max-height: 200px;
-  overflow-y: auto;
+  /* 移除 max-height / overflow-y：分类网格不再独立滚动，随外层 add-scroll 统一流畅滚动 */
 }
 .cat-cell {
   display: flex; flex-direction: column; align-items: center; gap: 5px;
@@ -774,7 +788,8 @@ export default {
   border-bottom: 1px solid var(--xzb-bg-subtle);
   gap: 10px;
 }
-.meta-row:last-child { border-bottom: none; }
+/* 显式去底线（禁 :last-child，小程序组件 wxss 不允许结构性伪类） */
+.meta-row-note { border-bottom: none; }
 .meta-label { font-size: 13px; color: var(--xzb-text-secondary); width: 36px; flex-shrink: 0; }
 .meta-value { font-size: 13px; color: var(--xzb-text-primary); flex: 1; }
 .meta-value.is-placeholder { color: var(--xzb-text-muted); }

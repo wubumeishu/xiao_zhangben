@@ -19,9 +19,10 @@
       :style="{ height: scrollHeight + 'px' }"
       @scrolltoupper="onScrollToTop"
     >
-      <!-- 欢迎卡（已登录态展示快捷示例；未登录展示登录引导 + 返回） -->
+      <!-- 欢迎卡（已登录态展示快捷示例；未登录展示登录引导 + 返回；左侧 AI 徽标锚点） -->
       <view v-if="messages.length === 0" class="ai-welcome">
         <view v-if="!authStore.isLoggedIn" class="ai-welcome-card">
+          <view class="ai-welcome-avatar"><text>✦</text></view>
           <text class="ai-welcome-title">AI 记账助理</text>
           <text class="ai-welcome-desc">请先登录，即可同步云端账本并解锁 AI 语音记账。</text>
           <view class="ai-login-actions">
@@ -31,6 +32,7 @@
           </view>
         </view>
         <view v-else class="ai-welcome-card">
+          <view class="ai-welcome-avatar"><text>✦</text></view>
           <text class="ai-welcome-title">AI 记账助理</text>
           <text class="ai-welcome-desc">仅限记账与个人账单分析，不会处理其他内容。</text>
           <view class="ai-examples">
@@ -49,113 +51,131 @@
       <!-- 消息流 -->
       <view v-else class="ai-msg-list">
         <view v-for="m in messages" :key="m.id" class="ai-msg-row" :class="m.role">
-          <!-- 用户气泡 -->
-          <view v-if="m.role === 'user'" class="ai-bubble-user">
-            <view v-if="m.voiceText" class="ai-voice-meta"><text class="ai-voice-tag">🎤 {{ formatDuration(m.voiceDuration) }}</text></view>
-            <text class="ai-bubble-user-text">{{ m.text }}</text>
+          <!-- 用户气泡（右侧 + 头像锚点） -->
+          <view v-if="m.role === 'user'" class="ai-msg-flex">
+            <view class="ai-avatar ai-avatar-user"><text>👤</text></view>
+            <view class="ai-bubble-user">
+              <view v-if="m.voiceText" class="ai-voice-meta"><text class="ai-voice-tag">🎤 {{ formatDuration(m.voiceDuration) }}</text></view>
+              <text class="ai-bubble-user-text">{{ m.text }}</text>
+            </view>
           </view>
 
-          <!-- AI 文本气泡 -->
-          <view v-else-if="m.kind === 'text' || !m.kind" class="ai-bubble-ai">
-            <text class="ai-bubble-ai-text">{{ m.text }}</text>
+          <!-- AI 文本气泡（左侧 + 徽标锚点） -->
+          <view v-else-if="m.kind === 'text' || !m.kind" class="ai-msg-flex">
+            <view class="ai-avatar"><text>✦</text></view>
+            <view class="ai-bubble-ai">
+              <text class="ai-bubble-ai-text">{{ m.text }}</text>
+            </view>
           </view>
 
           <!-- 未登录引导卡（友好文案 + 返回登录按钮） -->
-          <view v-else-if="m.kind === 'login-guide'" class="ai-login-card">
-            <text class="ai-login-card-text">{{ m.text }}</text>
-            <view class="ai-login-card-actions">
-              <view class="ai-login-back-btn" @click="goBack">
-                <text>← 返回登录</text>
+          <view v-else-if="m.kind === 'login-guide'" class="ai-msg-flex">
+            <view class="ai-avatar"><text>✦</text></view>
+            <view class="ai-login-card">
+              <text class="ai-login-card-text">{{ m.text }}</text>
+              <view class="ai-login-card-actions">
+                <view class="ai-login-back-btn" @click="goBack">
+                  <text>← 返回登录</text>
+                </view>
               </view>
             </view>
           </view>
 
           <!-- 自动记账确认卡 -->
-          <view v-else-if="m.kind === 'record'" class="ai-card-record" :class="{ 'is-recalled': m.recalled, 'is-editing': m.editing }">
-            <view class="ai-card-head">
-              <text class="ai-card-title">💾 自动记账确认</text>
-              <text v-if="m.recalled" class="ai-recalled-tag">已撤回</text>
-            </view>
-            <view class="ai-card-body">
-              <text class="ai-card-amount" :class="{ expense: m.draft.type === 'expense', income: m.draft.type === 'income' }">
-                ¥{{ Number(m.draft.amount || 0).toFixed(2) }}
-              </text>
-              <text class="ai-card-cat">{{ m.draft.category_name || '未分类' }}</text>
-              <text class="ai-card-account">{{ m.draft.account_name || '默认账户' }}</text>
-              <text class="ai-card-date">{{ formatDate(m.draft.date) }}</text>
-              <text v-if="m.draft.note" class="ai-card-note">{{ m.draft.note }}</text>
-            </view>
-            <view v-if="!m.recalled && !m.editing" class="ai-card-actions">
-              <view class="ai-btn-edit" @click="openEdit(m)">
-                <text>修改</text>
+          <view v-else-if="m.kind === 'record'" class="ai-msg-flex">
+            <view class="ai-avatar"><text>✦</text></view>
+            <view class="ai-card-record" :class="{ 'is-recalled': m.recalled, 'is-editing': m.editing }">
+              <view class="ai-card-head">
+                <text class="ai-card-title">💾 自动记账确认</text>
+                <text v-if="m.recalled" class="ai-recalled-tag">已撤回</text>
               </view>
-              <view class="ai-btn-retract" @click="retractRecord(m)">
-                <text>撤回</text>
+              <view class="ai-card-body">
+                <text class="ai-card-amount" :class="{ expense: m.draft.type === 'expense', income: m.draft.type === 'income' }">
+                  ¥{{ Number(m.draft.amount || 0).toFixed(2) }}
+                </text>
+                <text class="ai-card-cat">{{ m.draft.category_name || '未分类' }}</text>
+                <text class="ai-card-account">{{ m.draft.account_name || '默认账户' }}</text>
+                <text class="ai-card-date">{{ formatDate(m.draft.date) }}</text>
+                <text v-if="m.draft.note" class="ai-card-note">{{ m.draft.note }}</text>
               </view>
-            </view>
+              <view v-if="!m.recalled && !m.editing" class="ai-card-actions">
+                <view class="ai-btn-edit" @click="openEdit(m)">
+                  <text>修改</text>
+                </view>
+                <view class="ai-btn-retract" @click="retractRecord(m)">
+                  <text>撤回</text>
+                </view>
+              </view>
 
-            <!-- 编辑弹层 -->
-            <view v-if="m.editing" class="ai-edit-overlay" @click.self="m.editing = false">
-              <view class="ai-edit-sheet">
-                <text class="ai-edit-title">修改这笔记录</text>
-                <view class="ai-edit-row">
-                  <text class="ai-edit-label">金额</text>
-                  <input class="ai-edit-input" v-model="m.editForm.amount" type="digit" placeholder="金额" />
-                </view>
-                <view class="ai-edit-row">
-                  <text class="ai-edit-label">分类</text>
-                  <picker :range="catNames" @change="onCatPick(m, $event)">
-                    <view class="ai-edit-input picker-trigger">{{ m.editForm.catName || '选择分类' }}</view>
-                  </picker>
-                </view>
-                <view class="ai-edit-row">
-                  <text class="ai-edit-label">账户</text>
-                  <picker :range="accountNames" @change="onAcctPick(m, $event)">
-                    <view class="ai-edit-input picker-trigger">{{ m.editForm.acctName || '选择账户' }}</view>
-                  </picker>
-                </view>
-                <view class="ai-edit-row">
-                  <text class="ai-edit-label">备注</text>
-                  <input class="ai-edit-input" v-model="m.editForm.note" placeholder="备注" />
-                </view>
-                <view class="ai-edit-actions">
-                  <view class="ai-edit-cancel" @click="m.editing = false"><text>取消</text></view>
-                  <view class="ai-edit-save" @click="saveEdit(m)"><text>保存</text></view>
+              <!-- 编辑弹层 -->
+              <view v-if="m.editing" class="ai-edit-overlay" @click.self="m.editing = false">
+                <view class="ai-edit-sheet">
+                  <text class="ai-edit-title">修改这笔记录</text>
+                  <view class="ai-edit-row">
+                    <text class="ai-edit-label">金额</text>
+                    <input class="ai-edit-input" v-model="m.editForm.amount" type="digit" placeholder="金额" />
+                  </view>
+                  <view class="ai-edit-row">
+                    <text class="ai-edit-label">分类</text>
+                    <picker :range="catNames" @change="onCatPick(m, $event)">
+                      <view class="ai-edit-input picker-trigger">{{ m.editForm.catName || '选择分类' }}</view>
+                    </picker>
+                  </view>
+                  <view class="ai-edit-row">
+                    <text class="ai-edit-label">账户</text>
+                    <picker :range="accountNames" @change="onAcctPick(m, $event)">
+                      <view class="ai-edit-input picker-trigger">{{ m.editForm.acctName || '选择账户' }}</view>
+                    </picker>
+                  </view>
+                  <view class="ai-edit-row">
+                    <text class="ai-edit-label">备注</text>
+                    <input class="ai-edit-input" v-model="m.editForm.note" placeholder="备注" />
+                  </view>
+                  <view class="ai-edit-actions">
+                    <view class="ai-edit-cancel" @click="m.editing = false"><text>取消</text></view>
+                    <view class="ai-edit-save" @click="saveEdit(m)"><text>保存</text></view>
+                  </view>
                 </view>
               </view>
             </view>
           </view>
 
-          <!-- 消费趋势迷你柱状图卡：仅简短图表标题 + 柱状图本体 -->
-          <view v-else-if="m.kind === 'chart'" class="ai-card-chart">
-            <text class="ai-card-chart-title">{{ m.chartTitle }}</text>
-            <view v-if="m.chartBars && m.chartBars.length > 0" class="ai-mini-chart">
-              <view
-                v-for="(bar, bi) in m.chartBars"
-                :key="bi"
-                class="ai-mini-bar-wrap"
-              >
-                <view class="ai-mini-bar-area" :style="{ height: miniChartHeight + 'px' }">
-                  <text class="ai-mini-bar-value">{{ bar.valueDisplay }}</text>
-                  <view
-                    class="ai-mini-bar"
-                    :class="{ expense: bar.type === 'expense', income: bar.type === 'income' }"
-                    :style="{ height: (bar.pct / 100) * (miniChartHeight - 18) + 'px' }"
-                  ></view>
+          <!-- 消费趋势迷你柱状图卡：仅简短图表标题 + 柱状图本体（左侧强调竖条 + 浅蓝微渐变底，与文字气泡区分层级） -->
+          <view v-else-if="m.kind === 'chart'" class="ai-msg-flex">
+            <view class="ai-avatar"><text>✦</text></view>
+            <view class="ai-card-chart">
+              <text class="ai-card-chart-title">{{ m.chartTitle }}</text>
+              <view v-if="m.chartBars && m.chartBars.length > 0" class="ai-mini-chart">
+                <view
+                  v-for="(bar, bi) in m.chartBars"
+                  :key="bi"
+                  class="ai-mini-bar-wrap"
+                >
+                  <view class="ai-mini-bar-area" :style="{ height: miniChartHeight + 'px' }">
+                    <text class="ai-mini-bar-value">{{ bar.valueDisplay }}</text>
+                    <view
+                      class="ai-mini-bar"
+                      :class="{ expense: bar.type === 'expense', income: bar.type === 'income' }"
+                      :style="{ height: (bar.pct / 100) * (miniChartHeight - 18) + 'px' }"
+                    ></view>
+                  </view>
+                  <text class="ai-mini-bar-label">{{ bar.label }}</text>
                 </view>
-                <text class="ai-mini-bar-label">{{ bar.label }}</text>
               </view>
-            </view>
-            <view v-else class="ai-chart-empty">
-              <text>暂无有效图表数据</text>
+              <view v-else class="ai-chart-empty">
+                <text>暂无有效图表数据</text>
+              </view>
             </view>
           </view>
         </view>
 
-        <!-- AI 打字指示器 -->
+        <!-- AI 打字指示器（左侧 + 徽标） -->
         <view v-if="loading" class="ai-msg-row ai">
-          <view class="ai-bubble-ai ai-typing">
-            <text>AI 正在思考...</text>
+          <view class="ai-msg-flex">
+            <view class="ai-avatar"><text>✦</text></view>
+            <view class="ai-bubble-ai ai-typing">
+              <text>AI 正在思考...</text>
+            </view>
           </view>
         </view>
 
@@ -181,9 +201,10 @@
       </view>
     </view>
 
-    <!-- 录音计时浮层：两段式点击录音，显式「完成并识别」/「取消」双按钮互不干扰 -->
+    <!-- 录音计时浮层：两段式点击录音，显式「完成并识别」/「取消」双按钮互不干扰（呼吸脉冲圆点 + 醒目计时） -->
     <view v-if="recording" class="ai-voice-overlay">
       <view class="ai-voice-float" @click.stop>
+        <view class="ai-voice-pulse"></view>
         <text class="ai-voice-sec">{{ voiceSeconds }}s</text>
         <text class="ai-voice-hint">正在录音，最长 30 秒</text>
         <view class="ai-voice-actions">
@@ -682,16 +703,27 @@ export default {
 }
 .ai-welcome-card {
   background: var(--xzb-bg-card, #FFFFFF);
-  border: 1px solid var(--xzb-border, #EAEDF2);
-  border-radius: var(--xzb-radius-card, 12px);
-  box-shadow: var(--xzb-shadow-card, 0 1px 2px rgba(17, 24, 39, 0.04));
-  padding: 20px;
+  border: 1px solid var(--xzb-ai-banner-border, #BFDBFE);
+  border-radius: var(--xzb-radius-card, 16px);
+  box-shadow: var(--xzb-shadow-card, 0 4px 16px rgba(15, 23, 42, 0.04));
+  padding: 24px 20px 20px;
   width: 100%;
   max-width: 360px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   align-items: center;
+}
+/* 欢迎卡顶部 AI 徽标（大一号 ✦） */
+.ai-welcome-avatar {
+  width: 44px; height: 44px;
+  border-radius: 50%;
+  background: var(--xzb-primary-bg, #EFF6FF);
+  border: 1px solid var(--xzb-ai-banner-border, #BFDBFE);
+  color: var(--xzb-primary-soft-text, #2563EB);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; font-weight: 700;
+  margin-bottom: 4px;
 }
 .ai-welcome-title {
   font-size: 16px;
@@ -735,6 +767,36 @@ export default {
 .ai-msg-row.user { align-items: flex-end; }
 .ai-msg-row.ai { align-items: flex-start; }
 
+/* 左侧 AI / 右侧 用户 头像锚点（纯 CSS 字符实现，零图片） */
+.ai-msg-flex {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.ai-avatar {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--xzb-primary-bg, #EFF6FF);
+  border: 1px solid var(--xzb-ai-banner-border, #BFDBFE);
+  color: var(--xzb-primary-soft-text, #2563EB);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700;
+  margin-top: 2px;
+}
+/* 用户头像：主色实底 + 白字（与 AI 浅蓝底形成左右视觉配对） */
+.ai-avatar-user {
+  background: var(--xzb-bubble-user-bg, #2563EB);
+  border-color: var(--xzb-bubble-user-bg, #2563EB);
+  color: var(--xzb-bubble-user-text, #FFFFFF);
+}
+.ai-msg-row.user .ai-avatar-user { margin-left: auto; margin-right: 0; }
+/* 用户侧：头像在右（flex 容器 row-reverse 实现，气泡保持左对齐 max-width 85%） */
+.ai-msg-row.user .ai-msg-flex {
+  flex-direction: row-reverse;
+}
+
 /* 用户气泡 */
 .ai-bubble-user {
   background: var(--xzb-bubble-user-bg, #2563EB);
@@ -777,13 +839,15 @@ export default {
 /* 记账确认卡 */
 .ai-card-record {
   background: var(--xzb-bg-card, #FFFFFF);
-  border: 1px solid var(--xzb-border, #EAEDF2);
-  border-radius: var(--xzb-radius-card, 12px);
-  box-shadow: var(--xzb-shadow-card, 0 1px 2px rgba(17, 24, 39, 0.04));
+  border: 1px solid var(--xzb-border, #F0F2F5);
+  border-radius: var(--xzb-radius-card, 16px);
+  box-shadow: var(--xzb-shadow-card, 0 4px 16px rgba(15, 23, 42, 0.04));
   padding: 12px;
   width: 100%;
   max-width: 360px;
   position: relative;
+  flex: 1;
+  min-width: 0;
 }
 .ai-card-record.is-recalled {
   opacity: 0.5;
@@ -939,10 +1003,12 @@ export default {
 .ai-login-card {
   background: var(--xzb-bg-card, #FFFFFF);
   border: 1px solid var(--xzb-ai-banner-border, #BFDBFE);
-  border-radius: var(--xzb-radius-card, 12px);
+  border-radius: var(--xzb-radius-card, 16px);
   padding: 14px;
   width: 100%;
   max-width: 360px;
+  flex: 1;
+  min-width: 0;
 }
 .ai-login-card-text {
   font-size: 13px;
@@ -971,12 +1037,13 @@ export default {
   border: 1px solid var(--xzb-border, #EAEDF2);
 }
 
-/* 迷你柱状图卡 */
+/* 迷你柱状图卡：浅蓝微渐变底 + 左侧主色强调竖条（与文字气泡明确区分层级） */
 .ai-card-chart {
-  background: var(--xzb-bg-card, #FFFFFF);
-  border: 1px solid var(--xzb-border, #EAEDF2);
-  border-radius: var(--xzb-radius-card, 12px);
-  box-shadow: var(--xzb-shadow-card, 0 1px 2px rgba(17, 24, 39, 0.04));
+  background: linear-gradient(180deg, var(--xzb-primary-bg, #EFF6FF) 0%, var(--xzb-bg-card, #FFFFFF) 60%);
+  border: 1px solid var(--xzb-ai-banner-border, #BFDBFE);
+  border-left: 3px solid var(--xzb-primary, #2563EB);
+  border-radius: var(--xzb-radius-card, 16px);
+  box-shadow: var(--xzb-shadow-card, 0 4px 16px rgba(15, 23, 42, 0.04));
   padding: 14px;
   width: 100%;
   max-width: 360px;
@@ -1093,7 +1160,7 @@ export default {
   pointer-events: none;
 }
 
-/* 录音计时浮层（两段式：显式完成/取消按钮，浮层不整片吞点击） */
+/* 录音计时浮层（两段式：显式完成/取消按钮，浮层不整片吞点击；呼吸脉冲圆点 + 醒目计时数字） */
 .ai-voice-overlay {
   position: fixed;
   inset: 0;
@@ -1105,20 +1172,35 @@ export default {
 }
 .ai-voice-float {
   background: var(--xzb-bg-card, #FFFFFF);
-  border-radius: 16px;
-  padding: 20px 28px;
+  border-radius: 20px;
+  padding: 22px 28px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
-  min-width: 220px;
+  min-width: 240px;
+}
+/* 呼吸脉冲圆点（纯 CSS keyframes，零图片） */
+.ai-voice-pulse {
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: var(--xzb-expense-text, #EF4444);
+  box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+  animation: ai-voice-pulse 1.6s ease-out infinite;
+}
+@keyframes ai-voice-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+  70% { box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
 }
 .ai-voice-sec {
-  font-size: 28px;
+  font-size: 36px;
   font-weight: 700;
   color: var(--xzb-expense-text, #EF4444);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+  line-height: 1;
 }
 .ai-voice-hint {
   font-size: 11px;

@@ -1,6 +1,12 @@
 <!-- 概览 / 手机明细首页：4 统计卡 + 分类占比环形图 + 每日趋势 + 预算进度 + 最近流水 -->
 <template>
   <view class="page" :class="themeStore.themeClass">
+    <!-- 轻量页头：当前账本名 + 月份 -->
+    <view class="page-head">
+      <text class="page-head-title">明细</text>
+      <text class="page-head-sub">{{ ledgerName }} · {{ monthLabel }}</text>
+    </view>
+
     <!-- AI 智能助手入口横幅（Phase 6C-2a；仅已登录态渲染，未登录隐藏避免触发 /api/ai/* 401） -->
     <view v-if="authStore.isLoggedIn" class="ai-banner" @click="openAiAssistant">
       <view class="ai-banner-content">
@@ -85,20 +91,22 @@
               {{ g.net >= 0 ? '+' : '-' }}¥{{ fmt(Math.abs(g.net)) }}
             </text>
           </view>
-          <view v-for="t in g.items" :key="t.id" class="tx-item" @click="editTx(t)">
-            <view class="tx-icon" :style="{ background: catColor(t.category_id) + '18', color: catColor(t.category_id) }">
-              <text>{{ catIcon(t.category_id) }}</text>
-            </view>
-            <view class="tx-info">
-              <text class="tx-cat">{{ catName(t.category_id) }}</text>
-              <text class="tx-note">{{ t.note || (t.type === 'transfer' ? '转账' : '') }}</text>
-            </view>
-            <view class="tx-right">
-              <text class="tx-amount" :class="{ income: t.type === 'income', expense: t.type === 'expense', transfer: t.type === 'transfer' }">
-                {{ t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '' }}¥{{ fmt(t.amount) }}
-              </text>
-              <text class="tx-time" v-if="displayTime(t.occurred_at)">{{ displayTime(t.occurred_at) }}</text>
-              <text class="tx-account">{{ nameOf(t.account_id) }}</text>
+          <view class="tx-day-card">
+            <view v-for="(t, ti) in g.items" :key="t.id" class="tx-item" :class="{ 'is-last': ti === g.items.length - 1 }" @click="editTx(t)">
+              <view class="tx-icon" :style="{ background: catColor(t.category_id) + '18', color: catColor(t.category_id) }">
+                <text>{{ catIcon(t.category_id) }}</text>
+              </view>
+              <view class="tx-info">
+                <text class="tx-cat">{{ catName(t.category_id) }}</text>
+                <text class="tx-note">{{ t.note || (t.type === 'transfer' ? '转账' : '') }}</text>
+              </view>
+              <view class="tx-right">
+                <text class="tx-amount" :class="{ income: t.type === 'income', expense: t.type === 'expense', transfer: t.type === 'transfer' }">
+                  {{ t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '' }}¥{{ fmt(t.amount) }}
+                </text>
+                <text class="tx-time" v-if="displayTime(t.occurred_at)">{{ displayTime(t.occurred_at) }}</text>
+                <text class="tx-account">{{ nameOf(t.account_id) }}</text>
+              </view>
             </view>
           </view>
         </view>
@@ -135,6 +143,8 @@ export default {
       return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
     }
     const month = monthKey(todayStr())
+    const monthLabel = computed(() => month.replace('-', '年') + '月')
+    const ledgerName = computed(() => (store.activeLedger && store.activeLedger.name) || '我的账本')
 
     const summary = computed(() => {
       let s
@@ -401,6 +411,7 @@ export default {
 
     return {
       CIRC, summary, totalBalance,
+      monthLabel, ledgerName,
       authStore,
       themeStore, expenseColor, incomeColor,
       donutSegments, dailyBars, barW, barY, barH,
@@ -418,6 +429,16 @@ export default {
 
 <style scoped>
 .page { display: flex; flex-direction: column; background: var(--xzb-bg-page, #F7F8FA); padding-bottom: 90px; }
+
+/* 轻量页头：标题 + 账本/月份副题，与下方横幅/指标卡拉开舒适间距 */
+.page-head {
+  padding: 16px 16px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.page-head-title { font-size: 20px; font-weight: 700; color: var(--xzb-text-primary); }
+.page-head-sub { font-size: 11px; color: var(--xzb-text-muted); }
 
 /* Phase 6C-2a：AI 智能助手入口横幅 */
 .ai-banner {
@@ -588,22 +609,28 @@ export default {
 .tx-day { margin-bottom: 12px; }
 .tx-day-head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 4px 0;
+  padding: 4px 2px;
 }
 .tx-day-label { font-size: 11px; color: #9CA3AF; font-weight: 500; }
 .tx-day-net { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tx-day-net.income { color: var(--xzb-income-text, #10B981); }
 .tx-day-net.expense { color: var(--xzb-expense-text, #EF4444); }
-.tx-item {
-  display: flex; align-items: center; gap: 10px;
-  padding: 9px 12px;
+/* 同一天多笔流水合在一张大圆角白卡内（降噪：不再每笔独立小卡） */
+.tx-day-card {
   background: var(--xzb-bg-card);
   border: 1px solid var(--xzb-border);
-  border-radius: var(--xzb-radius-btn);
+  border-radius: var(--xzb-radius-card, 16px);
   box-shadow: var(--xzb-shadow-card);
-  margin-bottom: 5px;
+  padding: 4px 12px;
+}
+.tx-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--xzb-bg-subtle);
   cursor: pointer;
 }
+/* 显式去底线（禁 :last-child） */
+.tx-item.is-last { border-bottom: none; }
 .tx-item:active { background: var(--xzb-bg-subtle); }
 .tx-icon {
   width: 34px; height: 34px; border-radius: 9px;

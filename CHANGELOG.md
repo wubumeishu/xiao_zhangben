@@ -4,6 +4,58 @@
 
 ---
 
+## 2026-12-11 · Phase 6C-2b v1.4：P0 报错根治 + 5 屏大圆角轻量视觉精修
+
+对应 commit：（本条）
+
+> 仅 `miniapp/` 与 `CHANGELOG.md` 改动；`client/` `admin/` 0 行改动，`server/` 本条零改动。
+> `pnpm lint` exit 0（0 error，45 warning 存量）；`pnpm build:mp-weixin` exit 0，主包 **1002 KB < 1800 KB**；
+> 全仓 5 页 wxss `:last-child` / 标签选择器 / `>` 子代 / `:root` 扫描 0 违规；
+> `pages/index/index.wxml` 仅 1 个 `<page-container>`；全仓无「自动记账已开启」等违规虚标文案。
+
+### P0 硬缺陷修复
+- **`pages/reports/index.vue` 运行时 TypeError 根治**：`setup()` 漏 `return authStore` 导致模板 `v-if="authStore.isLoggedIn"` 编译后绑定到 ledger store 实例（minifier 局部变量名不一致），读 `.isLoggedIn` 即 `undefined.isLoggedIn` 报错。已在 `return` 块补齐 `authStore`，切换报表页 0 报错。
+- **`pages/reports/index.vue` 4 处违规 WXSS 选择器彻底清理**（小程序组件 wxss 不允许 `:last-child` / 标签 / `>` 子代）：
+  - `.seg-item:last-child` → 显式 `.seg-item-last` 类（模板 v-for 末项挂 class）；
+  - `.rank-item:last-child` → 显式 `.rank-item.is-last`（`v-for` 索引判断）；
+  - `.ai-analysis-suggestion text:last-child` → 显式 `.ai-analysis-suggestion-body` 独立类；
+  - `.cat-grid > .chart-card` → 子元素挂独立 `.cat-card` 类（普通 + `@media` 内 2 处）；
+  - 顺手清理 `add` 页 `.meta-row:last-child` → 显式 `.meta-row-note`、`accounts` 页 `.acct-detail-item:last-child` → 显式 `.is-last`。
+- **`pages/add/index.vue` 硬编码白字修复**：三类型切换内联 `:style` 中 `color:'#FFFFFF'` 改为 `var(--xzb-primary-text, #FFFFFF)`，与 Phase 6A「零硬编码色值」对齐。
+
+### 全局视觉基底升级（App.vue）
+- `pure-white`（默认主题）token 升级：`--xzb-radius-card` 12px → **16px**、`--xzb-radius-btn` 8px → **10px**；`--xzb-border` 由 `#EAEDF2` 调轻至 `#F0F2F5`；`--xzb-shadow-card` 由 `0 1px 2px rgba(17,24,39,.04)` 升级为 **`0 4px 16px rgba(15,23,42,.04)`** 柔和弥散阴影。消除「满屏 1px 工业硬边框」生硬感，两套主题卡片质感更轻盈通透。
+
+### 5 个核心页面轻量视觉精修（不动业务接口）
+- **明细页 `overview`**：
+  - 流水列表降噪（最关键）：每笔独立带框小卡 → **按日期分组的统一大圆角白卡**（`tx-day-card` 16px 圆角 + 轻阴影，同天笔间仅 1px 极淡内部分割线，末项 `.is-last` 显式去底线，禁 `:last-child`）；
+  - 顶部新增轻量页头（「明细」+ 当前账本名 · 月份），与下方 AI 横幅/指标卡拉开舒适间距。
+- **AI 财务助理页 `ai-assistant`**：
+  - 为 AI 气泡/欢迎卡/记账确认卡/迷你柱状图卡/打字指示器统一增加左侧 28px 圆形 **AI 徽标（✦ 字符 + 浅蓝底主色边）**；用户气泡配右侧 28px 主色实底白字头像（👤），建立「左 AI / 右用户」对话视觉锚点；
+  - 迷你柱状图卡：白底 → **浅蓝微渐变底（`primary-bg → bg-card` 180°）+ 左侧 3px 主色强调竖条 + 淡蓝边框**，与文字气泡明确区分层级；
+  - 录音浮层美化：新增**呼吸脉冲圆点动画（纯 CSS keyframes，零图片）** + 36px 加粗醒目计时数字 + 20px 大圆角浮层，「完成并识别 / 取消」双按钮保持清晰好点。
+- **记一笔页 `add`**：
+  - 压缩顶部冗余垂直间距：类型切换 `padding 10/16/8 → 8/16/6`、字号 14→13；金额区 `padding 12/16/10 → 10/16/8`、字号 40→36、符号 22→20；
+  - 「同步到账户余额」开关从独立固定顶区 **并入 meta 表单行**（`meta-row-sync`，与 meta 统一滚动），小屏下键盘与中区比例更舒展；
+  - 去掉分类网格 `max-height:200px` + `overflow-y:auto` 双层嵌套滚动，随外层 `add-scroll` 统一流畅滚动。
+- **报表页 `reports`**：
+  - 整页白卡去厚重 1px 边框（`stat-card` / `chart-card` `border:none`，靠柔和阴影与留白分区）；
+  - 简化顶部三层控件视觉权重：分段切换白卡无边框靠阴影、日期切换栏**主色实底白字突出当前日期**、箭头改浅灰底无边框、快捷胶囊改浅灰底无边框（仅 `is-on` 主色实底白字）；
+  - 「AI 财务分析」卡对齐全局大圆角柔光：`border:none` + 淡蓝底 + 16px 圆角 + 柔和阴影，保留清晰的标题/要点/建议排版，不再突兀。
+- **账户页 `accounts`**：
+  - **账户图标差异化**：按名称/类型关键词映射柔和底色块 + 简洁符号（微信「微」绿 / 支付宝「支」蓝 / 现金💵黄 / 信用卡「卡」紫 / 银行卡·储蓄「🏦」深蓝 / 兜底💳灰），告别千篇一律灰色💳；
+  - **解决小屏拥挤**：账户卡改为清晰**上下两层结构**——上层「图标 + 账户名/类型」+「加粗余额 + 轻量编辑按钮」，下层独立一行合规状态胶囊区（「余额联动已开启」+ 真实同步状态胶囊），彻底杜绝换行错位；
+  - 展开的单账户流水**融合在账户卡片下半部**（同圆角语言 + 顶部 1px 极淡分割线），消除与上方账户卡的割裂感。
+
+### 验收门禁
+- `pnpm lint` exit 0（0 error）；`pnpm build:mp-weixin` exit 0；
+- 主包精确字节数 **1 026 040 B ≈ 1002.0 KB < 1800 KB**；
+- 全仓（5 页 + components + app.wxss）`:last-child` / 标签选择器 / `>` 子代 / `:root` 扫描 **0 违规**；
+- `pages/index/index.wxml` 仅 1 个 `<page-container>`；全仓无「自动记账已开启」等违规虚标文案；
+- 本轮 `client/` `admin/` `server/` 工作区 0 改动。
+
+---
+
 ## 2026-12-11 · Phase 6C-2b v1.3：未登录态隐藏 AI/语音入口 + 前端请求前置守卫
 
 对应 commit：（本条）
