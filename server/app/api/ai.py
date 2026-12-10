@@ -6,7 +6,8 @@
 import hashlib
 import json
 import logging
-from datetime import datetime, timezone
+import re
+from datetime import datetime, time, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -95,6 +96,7 @@ def _aggregate_ledger_summary(db: Session, ledger_id: str, user_id: str, client_
     )
 
     # 可选：按月份过滤（client_date 传 YYYY-MM）
+    month_prefix = ""
     if client_date and len(client_date) >= 7:
         month_prefix = client_date[:7]  # YYYY-MM
         q = q.filter(Transaction.occurred_at.like(f"{month_prefix}%"))
@@ -105,13 +107,14 @@ def _aggregate_ledger_summary(db: Session, ledger_id: str, user_id: str, client_
     total_expense = sum(t.amount for t in txs if t.type == "expense")
     balance = total_income - total_expense
 
-    # 分类支出排行
+    # 分类支出排行（按 name 聚合，避免逐笔查库）
+    cat_ids = list({t.category_id for t in txs if t.category_id})
+    cat_name_map = {c.id: c.name for c in db.query(Category).filter(Category.id.in_(cat_ids)).all()} if cat_ids else {}
     cat_expense = {}
     for t in txs:
         if t.type == "expense" and t.category_id:
-            cat = db.query(Category).filter(Category.id == t.category_id).first()
-            if cat:
-                cat_expense[cat.name] = cat_expense.get(cat.name, 0) + t.amount
+            name = cat_name_map.get(t.category_id, "未分类")
+            cat_expense[name] = cat_expense.get(name, 0) + t.amount
 
     cat_expense_sorted = sorted(cat_expense.items(), key=lambda x: x[1], reverse=True)[:10]
 
@@ -133,6 +136,47 @@ def _aggregate_ledger_summary(db: Session, ledger_id: str, user_id: str, client_
         )
         account_balances.append({"id": acc.id, "name": acc.name, "balance": balance_acc})
 
+    # 每日序列（当月 1 日至今，含收入/支出）
+    today_local = datetime.now().date()
+    if month_prefix:
+        today_local = datetime.strptime(month_prefix + "-01", "%Y-%m-%d").date()
+    daily_series = []
+    day_map = {}
+    for t in txs:
+        key = t.occurred_at[:10]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", key or ""):
+            continue
+        d = day_map.setdefault(key, {"income": 0.0, "expense": 0.0})
+        if t.type == "income":
+            d["income"] += t.amount
+        elif t.type == "expense":
+            d["expense"] += t.amount
+    month_start = datetime(today_local.year, today_local.month, 1).date()
+    d = month_start
+    while d <= today_local:
+        key = d.strftime("%Y-%m-%d")
+        entry = day_map.get(key, {"income": 0.0, "expense": 0.0})
+        daily_series.append({
+            "date": key,
+            "income": round(entry["income"], 2),
+            "expense": round(entry["expense"], 2),
+        })
+        d += timedelta(days=1)
+
+    # 本周范围（本周一至今）：供「分析这周支出」类提问使用
+    now_local = datetime.now()
+    week_start_local = now_local - timedelta(days=now_local.weekday())
+    week_start = week_start_local.strftime("%Y-%m-%d")
+    week_expense = 0.0
+    week_income = 0.0
+    for t in txs:
+        key = t.occurred_at[:10]
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", key or "") and week_start <= key <= now_local.strftime("%Y-%m-%d"):
+            if t.type == "expense":
+                week_expense += t.amount
+            elif t.type == "income":
+                week_income += t.amount
+
     return {
         "total_income": round(total_income, 2),
         "total_expense": round(total_expense, 2),
@@ -140,6 +184,10 @@ def _aggregate_ledger_summary(db: Session, ledger_id: str, user_id: str, client_
         "top_categories": [{"name": k, "amount": round(v, 2)} for k, v in cat_expense_sorted],
         "account_balances": account_balances,
         "transaction_count": len(txs),
+        "daily_series": daily_series,
+        "weekly_expense": round(week_expense, 2),
+        "weekly_income": round(week_income, 2),
+        "client_date": month_prefix or now_local.strftime("%Y-%m"),
     }
 
 

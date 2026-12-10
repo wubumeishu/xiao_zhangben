@@ -124,8 +124,11 @@ class AIService:
             logger.warning("[AI] 调用失败: %s %s", e.response.status_code, e.response.text)
             raise HTTPException(503, f"AI 服务调用失败: {e.response.status_code}")
         except httpx.RequestError as e:
-            logger.warning("[AI] 网络异常: %s", e)
+            logger.warning("[AI] 网络异常: %s: %r", type(e).__name__, e)
             raise HTTPException(503, "AI 服务连接失败")
+        except Exception as e:
+            logger.warning("[AI] 未预期异常: %s: %r", type(e).__name__, e)
+            raise HTTPException(503, "AI 服务异常，请稍后重试")
 
         content = data.get("choices", [{}])[0].get("message", {}).get("content", "")
         if not content:
@@ -178,11 +181,39 @@ class AIService:
 可用账户（id:name:type）：
 {chr(10).join(acc_lines) if acc_lines else "（无）"}
 {history_text}
+{self._scope_hint(client_summary, client_date)}
 
 请根据用户意图返回 JSON：
 - 记账类 → intent="record"，含 records 数组
 - 查询/分析类 → intent="analysis"，含 reply 与可选 chart
 - 越界类 → intent="refuse"，含 reply 引导话术"""
+
+    @staticmethod
+    def _scope_hint(client_summary: Optional[dict], client_date: Optional[str]) -> str:
+        """时间范围标注：区分「本周（本周一至今）」与「本月（当月 1 日至今）」，
+        避免分析本周时把日期写成当月 1 日至今。"""
+        lines = []
+        if client_summary:
+            week_exp = client_summary.get("weekly_expense")
+            week_inc = client_summary.get("weekly_income")
+            if week_exp is not None or week_inc is not None:
+                lines.append(
+                    f"本周范围口径：本周一至今（weekly_expense={week_exp}, weekly_income={week_inc}）；"
+                    "若用户问「本周/这周」，图表与结论必须基于本周数据，日期标签用「本周一~今天」，严禁写成当月 1 日至今"
+                )
+            total_exp = client_summary.get("total_expense")
+            daily = client_summary.get("daily_series")
+            if total_exp is not None:
+                range_note = f"{daily[0]['date']}~{daily[-1]['date']}" if daily and isinstance(daily, list) else "当月 1 日至今"
+                lines.append(
+                    f"本月范围口径：{range_note}（total_expense={total_exp}）；"
+                    "若用户问「本月/这个月」，图表与结论必须基于本月数据"
+                )
+        if client_date:
+            lines.append(f"当前日期：{client_date}")
+        if not lines:
+            return ""
+        return "【数据时间范围标注】\n" + "\n".join(lines) + "\n"
 
     def _build_report_prompt(self, month: str, client_summary: Optional[dict], ledger_id: str, user_id: str) -> str:
         """构建月度报表分析的 user prompt。"""
@@ -262,7 +293,60 @@ class AIService:
         if "reply" not in result:
             result["reply"] = "已为您处理完成"
 
+        # 分析意图：确保 chart 数据结构合法（labels/values 并行数组），无效时置空
+        if intent == "analysis":
+            result["chart"] = self._normalize_chart(result.get("chart"))
+
         return result
+
+    @staticmethod
+    def _normalize_chart(chart: Any) -> Optional[dict]:
+        """校验/兜底 LLM 返回的 chart（{title, labels, values, unit}）。
+
+        - 无数据或 values 全为 0/缺失 → 返回 None（前端不渲染空图表卡）
+        - 兼容 LLM 把 values 写成 [{label, value}] 对象数组、或把 labels/values 写反等错配
+        - 数字解析失败（NaN/None/字符串无法转）置 0
+        """
+        if not isinstance(chart, dict):
+            return None
+        labels = chart.get("labels")
+        values = chart.get("values")
+
+        if not labels and not values:
+            return None
+
+        # 兼容对象数组格式：values 为 [{label, value}]
+        if isinstance(values, list) and values and isinstance(values[0], dict):
+            labels = [item.get("label") or item.get("name") or item.get("date") for item in values]
+            values = [item.get("value") for item in values]
+
+        def to_num(v) -> float:
+            try:
+                n = float(v)
+            except (TypeError, ValueError):
+                return 0.0
+            return 0.0 if n != n else round(n, 2)
+
+        vals = [to_num(v) for v in (values or [])]
+        if not labels:
+            labels = [str(i + 1) for i in range(len(vals))]
+        if not vals:
+            return None
+        if all(v == 0 for v in vals):
+            return None
+
+        # 对齐长度（values 多于 labels 时补标签）
+        n = max(len(vals), len(labels))
+        labels = list(labels) + [f"第{i - len(labels) + 1}项" for i in range(len(labels), n)]
+        vals = list(vals) + [0.0] * (n - len(vals))
+
+        return {
+            "title": chart.get("title") or "消费趋势",
+            "subtitle": chart.get("subtitle") or "",
+            "labels": labels[:n],
+            "values": vals[:n],
+            "unit": chart.get("unit") or "元",
+        }
 
     async def report_analysis(
         self,

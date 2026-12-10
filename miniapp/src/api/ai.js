@@ -11,7 +11,7 @@ export async function getAiStatus() {
 }
 
 /**
- * 上传 16kHz 单声道 PCM WAV 至 /api/ai/transcribe（multipart 字段 file）。
+ * 上传 16kHz 单声道 PCM WAV 至 /api/ai/transcribe（multipart 字段 file，60s 超时）。
  * @param {string} filePath 本地临时文件路径（uni RecorderManager onstop 产出）
  * @returns {Promise<Object>} { ok, data: { text, provider, duration_ms } }
  */
@@ -25,6 +25,7 @@ export function transcribeAudio(filePath) {
       filePath,
       name: 'file',
       header,
+      timeout: 60000,
       success: (res) => {
         try {
           const body = JSON.parse(res.data)
@@ -50,7 +51,7 @@ export function transcribeAudio(filePath) {
  * @param {Object} payload { ledger_id, text, client_date?, categories?, accounts? }
  */
 export function parseRecord(payload) {
-  return request({ url: '/api/ai/parse-record', method: 'POST', data: payload })
+  return request({ url: '/api/ai/parse-record', method: 'POST', data: payload, timeout: 60000 })
 }
 
 /**
@@ -58,7 +59,7 @@ export function parseRecord(payload) {
  * @param {Object} payload { ledger_id, message, client_date?, categories?, accounts?, client_summary?, history? }
  */
 export function sendAiChat(payload) {
-  return request({ url: '/api/ai/chat', method: 'POST', data: payload })
+  return request({ url: '/api/ai/chat', method: 'POST', data: payload, timeout: 60000 })
 }
 
 /**
@@ -66,7 +67,7 @@ export function sendAiChat(payload) {
  * @param {Object} payload { ledger_id, month, client_summary?, force_refresh? }
  */
 export function getReportAnalysis(payload) {
-  return request({ url: '/api/ai/report-analysis', method: 'POST', data: payload })
+  return request({ url: '/api/ai/report-analysis', method: 'POST', data: payload, timeout: 60000 })
 }
 
 /**

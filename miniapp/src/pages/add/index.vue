@@ -37,11 +37,11 @@
       <text class="amount-value">{{ displayAmount }}</text>
     </view>
 
-    <!-- Phase 6C-2b：语音快录 + AI 对话记账 双胶囊操作条 -->
+    <!-- Phase 6C-2b：语音快录 + AI 对话记账 双胶囊操作条（两段式点击录音） -->
     <view class="quick-action-row">
-      <view class="quick-capsule quick-capsule-voice" :class="{ 'is-recording': recording }" @click="toggleVoice">
-        <text class="quick-capsule-icon">{{ recording ? '⏹' : '🎤' }}</text>
-        <text class="quick-capsule-label">{{ recording ? '停止录音' : '语音输入' }}</text>
+      <view class="quick-capsule quick-capsule-voice" :class="{ 'is-recording': recording }" @click="startVoice">
+        <text class="quick-capsule-icon">🎤</text>
+        <text class="quick-capsule-label">语音输入</text>
       </view>
       <view class="quick-capsule quick-capsule-ai" @click="openAiAssistant">
         <text class="quick-capsule-icon">✦</text>
@@ -205,6 +205,22 @@
         </view>
         <view class="mini-sheet-item" @click="form.time = ''; showTimePicker = false">
           <text style="color: var(--xzb-text-muted); font-size: 13px;">不指定具体时间</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 语音录音浮层（两段式：显式「完成并识别」/「取消」双按钮互不干扰） -->
+    <view v-if="recording" class="add-voice-overlay">
+      <view class="add-voice-float" @click.stop>
+        <text class="add-voice-sec">🎤</text>
+        <text class="add-voice-hint">正在录音…</text>
+        <view class="add-voice-actions">
+          <view class="add-voice-cancel" @click="cancelVoice">
+            <text>取消</text>
+          </view>
+          <view class="add-voice-finish" @click="finishVoice">
+            <text>完成并识别</text>
+          </view>
         </view>
       </view>
     </view>
@@ -405,25 +421,26 @@ export default {
       }
     }
 
-    // ── Phase 6C-2b：语音快录 + AI 对话记账 ──
+    // ── Phase 6C-2b v1.2：语音快录（两段式点击录音）+ AI 对话记账 ──
     const recording = ref(false)
 
     function openAiAssistant() {
       uni.navigateTo({ url: '/pages/ai-assistant/index' })
     }
 
-    async function toggleVoice() {
-      if (recording.value) {
-        stopVoice()
-        return
-      }
-      recording.value = true
+    // 点一下「语音输入」→ 校验并申请 scope.record 权限 → 真正启动录音后再展示浮层
+    async function startVoice() {
+      if (recording.value) return
 
       const result = await startRecording({
         onStop: async (rec, err) => {
           recording.value = false
           if (err) {
-            uni.showToast({ title: err, icon: 'none' })
+            uni.showModal({
+              title: '语音识别未完成',
+              content: err,
+              showCancel: false,
+            })
             return
           }
           // 上传并转写
@@ -466,11 +483,20 @@ export default {
           uni.showToast({ title: '已智能填充，请核对后保存', icon: 'success' })
         },
       })
-      void result
+      if (result === 'started') {
+        recording.value = true
+      }
     }
 
-    function stopVoice() {
-      stopRecording()
+    // 「完成并识别」：停止录音并上传转写
+    function finishVoice() {
+      stopRecording('finish')
+    }
+
+    // 「取消」：放弃录音并关闭浮层（不上传）
+    function cancelVoice() {
+      stopRecording('cancel')
+      recording.value = false
     }
 
     return {
@@ -481,7 +507,7 @@ export default {
       nameOf, catIconStyle, onKey, canSave, save,
       showAccountPicker, showDatePicker, showTimePicker,
       pickAccount, onDatePick, onTimePick, todayStr, nowLocalTime,
-      recording, toggleVoice, stopVoice, openAiAssistant,
+      recording, startVoice, finishVoice, cancelVoice, openAiAssistant,
     }
   },
 }
@@ -608,6 +634,59 @@ export default {
 .quick-capsule-voice.is-recording {
   background: var(--xzb-voice-btn-bg, #2563EB);
   border-color: var(--xzb-voice-btn-bg, #2563EB);
+  color: var(--xzb-primary-text, #FFFFFF);
+}
+
+/* 语音录音浮层（两段式：显式完成/取消按钮，浮层不整片吞点击） */
+.add-voice-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 700;
+  background: rgba(17, 24, 39, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.add-voice-float {
+  background: var(--xzb-bg-card, #FFFFFF);
+  border-radius: 16px;
+  padding: 20px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  min-width: 220px;
+}
+.add-voice-sec {
+  font-size: 28px;
+}
+.add-voice-hint {
+  font-size: 11px;
+  color: var(--xzb-text-secondary, #6B7280);
+}
+.add-voice-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+.add-voice-cancel, .add-voice-finish {
+  flex: 1;
+  text-align: center;
+  padding: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.add-voice-cancel {
+  background: var(--xzb-bg-subtle, #F7F8FA);
+  color: var(--xzb-text-secondary, #6B7280);
+  border: 1px solid var(--xzb-border, #EAEDF2);
+}
+.add-voice-finish {
+  background: var(--xzb-primary, #2563EB);
   color: var(--xzb-primary-text, #FFFFFF);
 }
 

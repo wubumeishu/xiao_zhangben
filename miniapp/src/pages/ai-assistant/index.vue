@@ -107,25 +107,28 @@
             </view>
           </view>
 
-          <!-- 消费趋势迷你柱状图卡 -->
+          <!-- 消费趋势迷你柱状图卡：仅简短图表标题 + 柱状图本体 -->
           <view v-else-if="m.kind === 'chart'" class="ai-card-chart">
             <text class="ai-card-chart-title">{{ m.chartTitle }}</text>
-            <view class="ai-mini-chart">
+            <view v-if="m.chartBars && m.chartBars.length > 0" class="ai-mini-chart">
               <view
                 v-for="(bar, bi) in m.chartBars"
                 :key="bi"
                 class="ai-mini-bar-wrap"
               >
                 <view class="ai-mini-bar-area" :style="{ height: miniChartHeight + 'px' }">
+                  <text class="ai-mini-bar-value">{{ bar.valueDisplay }}</text>
                   <view
                     class="ai-mini-bar"
                     :class="{ expense: bar.type === 'expense', income: bar.type === 'income' }"
-                    :style="{ height: (bar.pct / 100) * miniChartHeight + 'px' }"
+                    :style="{ height: (bar.pct / 100) * (miniChartHeight - 18) + 'px' }"
                   ></view>
                 </view>
                 <text class="ai-mini-bar-label">{{ bar.label }}</text>
-                <text class="ai-mini-bar-value">{{ bar.valueDisplay }}</text>
               </view>
+            </view>
+            <view v-else class="ai-chart-empty">
+              <text>暂无有效图表数据</text>
             </view>
           </view>
         </view>
@@ -143,8 +146,8 @@
 
     <!-- 底部输入栏 -->
     <view class="ai-input-bar">
-      <view class="ai-voice-btn" @click="toggleRecording">
-        <text>{{ recording ? '⏹ 停止' : '🎤' }}</text>
+      <view class="ai-voice-btn" :class="{ 'is-recording': recording }" @click="startVoice">
+        <text>🎤</text>
       </view>
       <view class="ai-text-wrap">
         <input
@@ -159,11 +162,19 @@
       </view>
     </view>
 
-    <!-- 录音计时浮层 -->
-    <view v-if="recording" class="ai-voice-overlay" @click="stopVoice">
-      <view class="ai-voice-float">
+    <!-- 录音计时浮层：两段式点击录音，显式「完成并识别」/「取消」双按钮互不干扰 -->
+    <view v-if="recording" class="ai-voice-overlay">
+      <view class="ai-voice-float" @click.stop>
         <text class="ai-voice-sec">{{ voiceSeconds }}s</text>
-        <text class="ai-voice-hint">松开或点击结束</text>
+        <text class="ai-voice-hint">正在录音，最长 30 秒</text>
+        <view class="ai-voice-actions">
+          <view class="ai-voice-cancel" @click="cancelRecording">
+            <text>取消</text>
+          </view>
+          <view class="ai-voice-finish" @click="finishRecording">
+            <text>完成并识别</text>
+          </view>
+        </view>
       </view>
     </view>
   </view>
@@ -325,18 +336,20 @@ export default {
           } catch (e) {
             messages.value.push({ id: newId(), role: 'ai', kind: 'text', text: '记账写入失败：' + (e.message || '未知错误') })
           }
-        } else if (intent === 'analysis' && data.chart) {
-          // 渲染迷你柱状图
-          const bars = buildChartBars(data.chart)
-          messages.value.push({
-            id: newId(),
-            role: 'ai',
-            kind: 'chart',
-            chartTitle: data.reply || '消费趋势',
-            chartBars: bars,
-          })
+        } else if (intent === 'analysis') {
+          // 分析正文只渲染 1 次（普通字重）；图表卡只展示简短标题 + 柱状图本体
           if (data.reply) {
             messages.value.push({ id: newId(), role: 'ai', kind: 'text', text: data.reply })
+          }
+          const bars = buildChartBars(data.chart)
+          if (bars.length > 0) {
+            messages.value.push({
+              id: newId(),
+              role: 'ai',
+              kind: 'chart',
+              chartTitle: (data.chart && data.chart.title) || '消费趋势',
+              chartBars: bars,
+            })
           }
         } else {
           messages.value.push({ id: newId(), role: 'ai', kind: 'text', text: data.reply || '抱歉，这个问题超出了我的范围（仅限记账与账单分析）。' })
@@ -350,41 +363,58 @@ export default {
     }
 
     function buildChartBars(chart) {
-      // chart: { title, series: [{ name, data: [{label, value, type}] }] } 简化
-      const series = chart.series || chart.items || []
-      if (Array.isArray(series) && series.length > 0 && series[0].data) {
-        const items = series[0].data
-        const maxVal = Math.max(...items.map((i) => Number(i.value) || 0), 1)
-        return items.map((i) => ({
-          label: i.label || i.name || '',
-          valueDisplay: '¥' + (Number(i.value) || 0).toFixed(0),
-          pct: Math.round(((Number(i.value) || 0) / maxVal) * 100),
-          type: i.type || 'expense',
-        }))
+      // 规范结构：chart = { title, subtitle, labels: [], values: [], unit }
+      // 兼容 LLM 可能返回的 { items: [{label, value, type}] } / series[0].data 对象数组
+      let labels = []
+      let values = []
+      let type = 'expense'
+
+      const items = chart && (Array.isArray(chart.items) ? chart.items : (Array.isArray(chart.series) && chart.series[0] ? chart.series[0].data : null))
+      if (Array.isArray(items) && items.length > 0) {
+        labels = items.map((i) => String((i && (i.label != null ? i.label : i.name != null ? i.name : i.date != null ? i.date : '')) || ''))
+        values = items.map((i) => numOrNull(i && i.value))
+        type = items[0].type || 'expense'
+      } else if (chart && Array.isArray(chart.values)) {
+        values = chart.values.map((v) => numOrNull(v))
+        if (Array.isArray(chart.labels)) {
+          labels = chart.labels.map((l) => String(l))
+        } else if (Array.isArray(chart.items)) {
+          labels = chart.items.map((i) => String((i && (i.label || i.name || i.date)) || ''))
+        }
       }
-      // 兜底：直接是数组
-      const arr = Array.isArray(chart) ? chart : [chart]
-      const maxVal = Math.max(...arr.map((i) => Number(i.value) || 0), 1)
-      return arr.map((i) => ({
-        label: i.label || i.name || '',
-        valueDisplay: '¥' + (Number(i.value) || 0).toFixed(0),
-        pct: Math.round(((Number(i.value) || 0) / maxVal) * 100),
-        type: i.type || 'expense',
-      }))
+
+      // 数字解析失败的置 0；对齐长度（多余项补 0）
+      const n = Math.max(labels.length, values.length, 0)
+      if (n === 0) return []
+      const maxVal = Math.max(...values.slice(0, n).map((v) => v || 0), 0)
+      const bars = []
+      for (let i = 0; i < n; i++) {
+        const v = values[i] != null && !Number.isNaN(values[i]) ? values[i] : 0
+        bars.push({
+          label: i < labels.length ? labels[i] : '',
+          valueDisplay: '¥' + (v || 0).toFixed(0),
+          pct: maxVal > 0 ? Math.round((v / maxVal) * 100) : 0,
+          type,
+        })
+      }
+      // 全部为 0 视为无效图表（后端兜底通常已置空，前端再兜底一次）
+      return bars
+    }
+
+    function numOrNull(v) {
+      const n = Number(v)
+      return Number.isFinite(n) ? n : 0
     }
 
     function onInputConfirm() {
       sendText(inputText.value)
     }
 
-    // ── 语音录制 ──
-    async function toggleRecording() {
-      if (recording.value) {
-        stopVoice()
-        return
-      }
-      recording.value = true
-      voiceSeconds.value = 0
+    // ── 语音录制（两段式点击录音）──
+    // 点一下 🎤 → 校验并申请 scope.record 权限 → 真正启动录音后再展示浮层
+    // 浮层内「完成并识别」停止录音并上传转写；「取消」放弃录音并关闭浮层
+    async function startVoice() {
+      if (recording.value) return
 
       const result = await startRecording({
         onTick: (sec) => {
@@ -393,9 +423,11 @@ export default {
         onStop: async (rec, err) => {
           recording.value = false
           if (err) {
-            if (err.includes('权限') || err.includes('太短')) {
-              uni.showToast({ title: err, icon: 'none' })
-            }
+            uni.showModal({
+              title: '语音识别未完成',
+              content: err,
+              showCancel: false,
+            })
             return
           }
           // 上传并转写
@@ -422,11 +454,20 @@ export default {
           }
         },
       })
-      void result
+      // 只有真正启动成功才展示浮层
+      if (result === 'started') {
+        voiceSeconds.value = 0
+        recording.value = true
+      }
     }
 
-    function stopVoice() {
-      stopRecording()
+    function finishRecording() {
+      stopRecording('finish')
+    }
+
+    function cancelRecording() {
+      stopRecording('cancel')
+      recording.value = false
     }
 
     // ── 记账卡操作 ──
@@ -527,8 +568,9 @@ export default {
       formatDate,
       sendText,
       onInputConfirm,
-      toggleRecording,
-      stopVoice,
+      startVoice,
+      finishRecording,
+      cancelRecording,
       openEdit,
       onCatPick,
       onAcctPick,
@@ -861,6 +903,11 @@ export default {
   display: block;
   margin-bottom: 10px;
 }
+.ai-chart-empty {
+  font-size: 12px;
+  color: var(--xzb-text-muted, #9CA3AF);
+  padding: 12px 0;
+}
 .ai-mini-chart {
   display: flex;
   align-items: flex-end;
@@ -961,7 +1008,7 @@ export default {
   pointer-events: none;
 }
 
-/* 录音计时浮层 */
+/* 录音计时浮层（两段式：显式完成/取消按钮，浮层不整片吞点击） */
 .ai-voice-overlay {
   position: fixed;
   inset: 0;
@@ -970,7 +1017,6 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
 }
 .ai-voice-float {
   background: var(--xzb-bg-card, #FFFFFF);
@@ -979,8 +1025,9 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  min-width: 220px;
 }
 .ai-voice-sec {
   font-size: 28px;
@@ -991,5 +1038,32 @@ export default {
 .ai-voice-hint {
   font-size: 11px;
   color: var(--xzb-text-secondary, #6B7280);
+}
+.ai-voice-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+.ai-voice-cancel, .ai-voice-finish {
+  flex: 1;
+  text-align: center;
+  padding: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ai-voice-cancel {
+  background: var(--xzb-bg-subtle, #F7F8FA);
+  color: var(--xzb-text-secondary, #6B7280);
+  border: 1px solid var(--xzb-border, #EAEDF2);
+}
+.ai-voice-finish {
+  background: var(--xzb-primary, #2563EB);
+  color: var(--xzb-primary-text, #FFFFFF);
+}
+.ai-voice-btn.is-recording {
+  background: var(--xzb-expense-text, #EF4444);
 }
 </style>

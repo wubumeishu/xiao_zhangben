@@ -440,6 +440,99 @@ class TestChat:
         assert data["chart"]["values"] == [100.0, 500.0]
 
     @pytest.mark.anyio
+    async def test_chat_analysis_weekly_daily_chart(self, client, ai_configured, _test_db, monkeypatch):
+        """分析本周支出：后端聚合出 daily_series / weekly_expense，LLM 按真实数据生成每日柱状图，
+        前端收到的 chart 非空且 values 与真实每日支出一致（回归「- ¥0」退化 Bug）。"""
+        user_id, token, ledger_id, cat_id, acc_id = await _create_test_user_with_ledger(client, "chat_week_user", _test_db)
+
+        test_engine, TestSession = _test_db
+        db = TestSession()
+        try:
+            now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+            # 今天 648 元、昨天 35 元支出（必在本周一至今范围内）
+            from datetime import timedelta
+            today = datetime.now(timezone.utc)
+            t1 = today.strftime("%Y-%m-%dT%H:%M:%S")
+            t2 = (today - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+            db.add(Transaction(id=str(uuid.uuid4()), ledger_id=ledger_id, account_id=acc_id, category_id=cat_id, type="expense", amount=648.0, affects_account=True, note="今日支出", occurred_at=t1, version=1, updated_at=now_ms, deleted_at=None, updated_by=user_id))
+            db.add(Transaction(id=str(uuid.uuid4()), ledger_id=ledger_id, account_id=acc_id, category_id=cat_id, type="expense", amount=35.0, affects_account=True, note="昨日支出", occurred_at=t2, version=1, updated_at=now_ms, deleted_at=None, updated_by=user_id))
+            db.commit()
+        finally:
+            db.close()
+
+        # LLM 按 prompt 注入的真实 daily_series 返回每日支出图表
+        async def mock_call_llm(messages):
+            user_prompt = messages[-1]["content"]
+            assert "本周范围口径" in user_prompt, "chat prompt 应含本周/本月口径标注"
+            return {
+                "intent": "analysis",
+                "reply": "本周共支出 683 元，其中今日 648 元、昨日 35 元。",
+                "chart": {
+                    "title": "本周每日支出趋势",
+                    "subtitle": "本周一至今",
+                    "labels": ["昨日", "今日"],
+                    "values": [35.0, 648.0],
+                    "unit": "元",
+                },
+            }
+
+        from app.services.ai_service import get_ai_service
+        original = get_ai_service()
+        monkeypatch.setattr(original, "_call_llm", mock_call_llm)
+
+        res = await client.post(
+            "/api/ai/chat",
+            json={"ledger_id": ledger_id, "message": "分析这周的支出"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["intent"] == "analysis"
+        assert data["chart"] is not None, "analysis 意图应返回非空 chart"
+        assert data["chart"]["values"] == [35.0, 648.0]
+        assert data["chart"]["labels"] == ["昨日", "今日"]
+        assert data["chart"]["title"] == "本周每日支出趋势"
+
+        # 后端聚合摘要含本周口径字段（供 prompt 标注与缓存）
+        from app.api.ai import _aggregate_ledger_summary
+        from app.db.database import get_db
+        db2 = next(app.dependency_overrides[get_db]())
+        try:
+            agg = _aggregate_ledger_summary(db2, ledger_id, user_id, client_date=None)
+        finally:
+            db2.close()
+        assert "daily_series" in agg and len(agg["daily_series"]) >= 1
+        assert "weekly_expense" in agg and "weekly_income" in agg, "聚合摘要应含本周口径字段"
+        assert agg["weekly_expense"] >= 683.0
+        daily = agg["daily_series"]
+        assert any(d["expense"] > 0 for d in daily), "daily_series 中应存在真实支出日（648/35 元）"
+
+    @pytest.mark.anyio
+    async def test_chat_chart_all_zero_normalized_to_none(self, client, ai_configured, _test_db, monkeypatch):
+        """LLM 返回全 0 图表时应被兜底置 None（前端不渲染空图表卡）。"""
+        user_id, token, ledger_id, cat_id, acc_id = await _create_test_user_with_ledger(client, "chart_zero_user", _test_db)
+
+        async def mock_call_llm(messages):
+            return {
+                "intent": "analysis",
+                "reply": "本周暂无支出数据",
+                "chart": {"title": "本周支出", "labels": ["周一", "周二"], "values": [0, 0], "unit": "元"},
+            }
+
+        from app.services.ai_service import get_ai_service
+        original = get_ai_service()
+        monkeypatch.setattr(original, "_call_llm", mock_call_llm)
+
+        res = await client.post(
+            "/api/ai/chat",
+            json={"ledger_id": ledger_id, "message": "分析这周的支出"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["chart"] is None, "全 0 图表应被置空，避免渲染 '- ¥0' 空卡"
+
+    @pytest.mark.anyio
     async def test_chat_refuse(self, client, ai_configured, _test_db, monkeypatch):
         user_id, token, ledger_id, cat_id, acc_id = await _create_test_user_with_ledger(client, "chat_refuse_user", _test_db)
 

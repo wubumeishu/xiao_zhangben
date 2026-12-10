@@ -4,6 +4,35 @@
 
 ---
 
+## 2026-12-11 · Phase 6C-2b v1.2：AI 分析图表/重复渲染修复 + 录音两段式交互重构
+
+对应 commit：（本条）
+
+> 本次改动含 `server/`（`app/api/ai.py` 聚合口径扩展 + `app/services/ai_service.py` 图表兜底与日志补全），**需要重启后端 Docker** 后生效；`client/` `admin/` 零改动。
+> `python -m pytest tests/ -q` 42 通过（新增 `analysis` 意图图表断言 2 例）；`pnpm lint` exit 0（0 error）；`pnpm build:mp-weixin` exit 0，主包 **994 KB < 1800 KB**，`pages/index/index.wxml` 仅 1 个 `<page-container>`，`git diff backup-before-mp-weixin -- client/` 0 行。
+
+### 修复 1：AI「分析这周的支出」文本重复渲染 + 迷你柱状图退化为单个 `- ¥0`
+**根因**：
+1. 重复渲染——`ai-assistant/index.vue` 中 `intent === 'analysis' && data.chart` 分支先把整段 `reply` 当 `chartTitle` 塞进图表卡（加粗标题），又 push 了一条同内容普通气泡，且图表卡标题样式为 700 加粗，视觉上一张卡 + 一条气泡重复展示同一文字；
+2. 图表退化——LLM 按 prompt 返回 `chart: {labels, values}` 并行数组，但前端 `buildChartBars` 只识别 `chart.items` / `chart.series[0].data` 对象数组，对标准 `labels/values` 直接走兜底 `arr = [chart]`，把整个 chart 对象当单元素映射，`Number(chart.value)` 得 `NaN` → 单根 `- ¥0` 柱；
+3. 时间口径——`buildClientSummary` 只给 `daily_series`（当月 1 日起）与 `weekly_*`，后端 prompt 未区分「本周一至今」与「当月 1 日至今」，LLM 分析本周时易把日期写成 12/01。
+
+**修改**：
+- `server/app/services/ai_service.py`：`chat()` 对 analysis 意图走 `_normalize_chart()` 兜底（兼容对象数组/错配/NaN，全 0 或缺失置 `None`）；`_build_chat_prompt` 追加「数据时间范围标注」段（本周=本周一至今 / 本月=当月 1 日至今 + weekly_expense/total_expense 数值），禁止 LLM 口径漂移；`_call_llm` 网络/未预期异常日志改为 `f"{type(e).__name__}: {e!r}"` 不再打空串；
+- `server/app/api/ai.py`：`_aggregate_ledger_summary` 补齐 `daily_series`（当月 1 日至今逐日收入/支出）与 `weekly_expense` / `weekly_income`（本周一至今），供 prompt 口径标注；分类排行改按 name 一次聚合避免逐笔查库；
+- `miniapp/src/pages/ai-assistant/index.vue`：analysis 分支正文只渲染 1 次（普通字重气泡），图表卡标题改用 `chart.title`（如「本周每日支出趋势」），无有效 `chartBars` 不渲染空卡；`buildChartBars` 重写为优先解析 `labels/values` 并行数组（兼容 `items` / `series[0].data`），数值 `NaN` 置 0、对齐长度、按真实最大值算柱高比例；金额标签移至柱上方；
+- `miniapp/src/api/ai.js`：`transcribeAudio` 与 `/api/ai/*` 四个请求统一 60000ms 超时；
+- `server/tests/test_phase6c_ai.py`：新增 `test_chat_analysis_weekly_daily_chart`（真实 648/35 元流水 → 非空 chart 且 values 与真实每日支出匹配 + prompt 含本周口径）与 `test_chat_chart_all_zero_normalized_to_none`（全 0 图表兜底置 None）。
+
+### 修复 2：录音交互两段式重构 + `recorder.js` 兼容性
+**根因**：`RecorderManager.start()` 传入 `encodeBitRate`（PCM WAV 无压缩，部分机型/基础库直接报错）；「长按 + 点击混用」手势下浮层整片 `@click` 吞掉触摸抬起；`onError` / 拒权 / 隐私协议 errno 104 静默无反应；连点可触发多次 start 卡死。
+
+**修改**：
+- `miniapp/src/utils/recorder.js`：移除 `encodeBitRate` 与 `frameSize`，严格 `{ format: 'wav', sampleRate: 16000, numberOfChannels: 1, duration: 30000 }`；建立 `idle/starting/recording/stopping` 状态机防连点；`onError` 捕获并回传中文原因（识别 `errno: 104` / `privacy` 与拒权），失败立即退出录音态；`stopRecording(mode)` 支持 `finish`（上传转写）/ `cancel`（丢弃）两种显式语义；
+- `miniapp/src/pages/ai-assistant/index.vue` 与 `miniapp/src/pages/add/index.vue`：统一两段式点击录音——点 🎤/「语音输入」→ 校验并申请 `scope.record` → **启动成功后才**展示浮层；浮层提供计时显示与互不干扰的「完成并识别」「取消」双按钮（`@click.stop` 防浮层吞事件）；失败 `uni.showModal` 弹具体中文原因（附原始 errMsg），不再静默。
+
+---
+
 ## 2026-12-11 · Phase 6C-2b：v1.1 收官——记一笔语音快录 + 报表 AI 财务分析卡 + 账户合规状态标签
 
 对应 commit：（本条）
