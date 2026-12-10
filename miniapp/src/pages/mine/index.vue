@@ -11,6 +11,7 @@
         <view class="mine-card-info">
           <text class="mine-card-label">纯本地模式</text>
           <text class="mine-card-value">登录开启云端同步</text>
+          <text class="account-ai-hint">登录后可同步云端账本并解锁 AI 语音记账</text>
         </view>
         <view class="account-login-btn"><text>登录 / 注册</text></view>
       </view>
@@ -247,6 +248,7 @@ export default {
   color: #07C160;
 }
 .account-sub { font-size: 11px; color: var(--xzb-text-muted); margin-top: 2px; }
+.account-ai-hint { font-size: 10px; color: var(--xzb-primary-soft-text, #2563EB); margin-top: 2px; }
 .account-login-btn { padding: 6px 10px; background: var(--xzb-primary); color: var(--xzb-primary-text); font-size: 12px; font-weight: 600; border-radius: var(--xzb-radius-btn); }
 .account-logout-btn { padding: 6px 10px; background: var(--xzb-expense-card-bg); color: var(--xzb-expense-card-text); font-size: 12px; font-weight: 600; border-radius: var(--xzb-radius-btn); cursor: pointer; }
 .mine-card-icon {

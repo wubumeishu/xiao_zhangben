@@ -19,9 +19,18 @@
       :style="{ height: scrollHeight + 'px' }"
       @scrolltoupper="onScrollToTop"
     >
-      <!-- 欢迎卡 -->
+      <!-- 欢迎卡（已登录态展示快捷示例；未登录展示登录引导 + 返回） -->
       <view v-if="messages.length === 0" class="ai-welcome">
-        <view class="ai-welcome-card">
+        <view v-if="!authStore.isLoggedIn" class="ai-welcome-card">
+          <text class="ai-welcome-title">AI 记账助理</text>
+          <text class="ai-welcome-desc">请先登录，即可同步云端账本并解锁 AI 语音记账。</text>
+          <view class="ai-login-actions">
+            <view class="ai-login-back" @click="goBack">
+              <text>← 返回登录</text>
+            </view>
+          </view>
+        </view>
+        <view v-else class="ai-welcome-card">
           <text class="ai-welcome-title">AI 记账助理</text>
           <text class="ai-welcome-desc">仅限记账与个人账单分析，不会处理其他内容。</text>
           <view class="ai-examples">
@@ -49,6 +58,16 @@
           <!-- AI 文本气泡 -->
           <view v-else-if="m.kind === 'text' || !m.kind" class="ai-bubble-ai">
             <text class="ai-bubble-ai-text">{{ m.text }}</text>
+          </view>
+
+          <!-- 未登录引导卡（友好文案 + 返回登录按钮） -->
+          <view v-else-if="m.kind === 'login-guide'" class="ai-login-card">
+            <text class="ai-login-card-text">{{ m.text }}</text>
+            <view class="ai-login-card-actions">
+              <view class="ai-login-back-btn" @click="goBack">
+                <text>← 返回登录</text>
+              </view>
+            </view>
           </view>
 
           <!-- 自动记账确认卡 -->
@@ -183,6 +202,7 @@
 <script>
 import { ref, computed, onMounted } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { useAuthStore } from '../../store/auth.js'
 import { useThemeStore } from '../../store/theme.js'
 import { getAiStatus, transcribeAudio, sendAiChat, buildClientSummary } from '../../api/ai.js'
 import { startRecording, stopRecording } from '../../utils/recorder.js'
@@ -198,6 +218,7 @@ export default {
   name: 'AiAssistantPage',
   setup() {
     const store = useLedgerStore()
+    const authStore = useAuthStore()
     const themeStore = useThemeStore()
 
     // 导航栏指标
@@ -251,9 +272,25 @@ export default {
 
     async function onScrollToTop() {}
 
-    // ── 登录态检查 ──
+    // ── 未登录引导：展示友好文案 + 返回按钮，绝不发 /api/ai/* 请求 ──
+    function pushLoginGuide() {
+      messages.value.push({
+        id: newId(),
+        role: 'ai',
+        kind: 'text',
+        text: '请先登录后使用 AI 财务助理。',
+      })
+      messages.value.push({
+        id: newId(),
+        role: 'ai',
+        kind: 'login-guide',
+        text: '登录后即可同步云端账本并解锁 AI 语音记账与对话分析。',
+      })
+    }
+
+    // ── 登录态检查（前置守卫：未登录绝不向 /api/ai/* 发请求，避免 401「登录已失效」）──
     function isLoggedOut() {
-      return !store.activeLedger
+      return !authStore.isLoggedIn || !store.activeLedger
     }
 
     // ── 发送文字消息 ──
@@ -262,7 +299,7 @@ export default {
       if (!trimmed || loading.value) return
 
       if (isLoggedOut()) {
-        messages.value.push({ id: newId(), role: 'ai', kind: 'text', text: '请先登录后再使用 AI 助理，登录后即可对话记账。' })
+        pushLoginGuide()
         inputText.value = ''
         scrollToBottom()
         return
@@ -415,6 +452,11 @@ export default {
     // 浮层内「完成并识别」停止录音并上传转写；「取消」放弃录音并关闭浮层
     async function startVoice() {
       if (recording.value) return
+      if (isLoggedOut()) {
+        pushLoginGuide()
+        scrollToBottom()
+        return
+      }
 
       const result = await startRecording({
         onTick: (sec) => {
@@ -529,28 +571,34 @@ export default {
       uni.navigateBack()
     }
 
-    // 获取 AI 状态（页面加载时）
+    // 获取 AI 状态（页面加载时；未登录直接跳过，绝不发 /api/ai/status）
     onMounted(async () => {
-      try {
-        const res = await getAiStatus()
-        if (res.ok) {
-          const s = res.data || {}
-          if (!s.ai_configured) {
-            messages.value.push({
-              id: newId(),
-              role: 'ai',
-              kind: 'text',
-              text: 'AI 服务尚未配置，请管理员在后台配置 AI API Key 后再使用。',
-            })
+      if (authStore.isLoggedIn) {
+        try {
+          const res = await getAiStatus()
+          if (res.ok) {
+            const s = res.data || {}
+            if (!s.ai_configured) {
+              messages.value.push({
+                id: newId(),
+                role: 'ai',
+                kind: 'text',
+                text: 'AI 服务尚未配置，请管理员在后台配置 AI API Key 后再使用。',
+              })
+            }
           }
+        } catch (e) {
+          // 静默
         }
-      } catch (e) {
-        // 静默
+      } else {
+        // 未登录：直接展示引导，不请求
+        pushLoginGuide()
       }
       scrollToBottom()
     })
 
     return {
+      authStore,
       themeStore,
       navMetrics,
       messages,
@@ -566,6 +614,7 @@ export default {
       examples: EXAMPLES,
       formatDuration,
       formatDate,
+      goBack,
       sendText,
       onInputConfirm,
       startVoice,
@@ -884,6 +933,42 @@ export default {
 .ai-edit-save {
   background: var(--xzb-primary, #2563EB);
   color: var(--xzb-primary-text, #FFFFFF);
+}
+
+/* 未登录引导卡 */
+.ai-login-card {
+  background: var(--xzb-bg-card, #FFFFFF);
+  border: 1px solid var(--xzb-ai-banner-border, #BFDBFE);
+  border-radius: var(--xzb-radius-card, 12px);
+  padding: 14px;
+  width: 100%;
+  max-width: 360px;
+}
+.ai-login-card-text {
+  font-size: 13px;
+  color: var(--xzb-text-secondary, #6B7280);
+  line-height: 1.5;
+  display: block;
+  margin-bottom: 10px;
+}
+.ai-login-card-actions {
+  display: flex;
+}
+.ai-login-back-btn, .ai-login-back {
+  background: var(--xzb-primary, #2563EB);
+  color: var(--xzb-primary-text, #FFFFFF);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 20px;
+  cursor: pointer;
+  text-align: center;
+}
+.ai-login-back {
+  flex: 1;
+  background: var(--xzb-bg-subtle, #F7F8FA);
+  color: var(--xzb-text-secondary, #6B7280);
+  border: 1px solid var(--xzb-border, #EAEDF2);
 }
 
 /* 迷你柱状图卡 */

@@ -4,6 +4,28 @@
 
 ---
 
+## 2026-12-11 · Phase 6C-2b v1.3：未登录态隐藏 AI/语音入口 + 前端请求前置守卫
+
+对应 commit：（本条）
+
+> 仅 `miniapp/` 与 `CHANGELOG.md` 改动；`client/` `admin/` 0 行改动，`server/` 本条零改动（server 聚合/日志修复属上一条 v1.2 commit，无需再动）。
+> `pnpm lint` exit 0（0 error）；`pnpm build:mp-weixin` exit 0，主包 **996 KB < 1800 KB**；`pages/index/index.wxml` 仅 1 个 `<page-container>`；`git diff backup-before-mp-weixin -- client/` 0 行、`-- admin/` 0 行。
+
+### 背景
+游客态进入/点击 AI 功能会直接触发 `GET /api/ai/status`、`POST /api/ai/chat` 返回 401 并弹「登录已失效」。现调整为：**未登录态隐藏所有 AI 与语音入口，并加前端请求前置守卫**。
+
+### 改动清单
+- **`pages/overview/index.vue`**：顶部「AI 智能助手」入口横幅加 `v-if="authStore.isLoggedIn"`，未登录隐藏；`openAiAssistant` 未登录直接 return；
+- **`pages/add/index.vue`**：「语音输入 / AI 对话记账」双胶囊操作条加 `v-if="authStore.isLoggedIn"`，未登录隐藏（隐去后金额区/分类网格/贴底键盘布局无留白错位，整行整体移除无占位）；`startVoice` 与 `openAiAssistant` 加登录前置校验（语音入口点击未登录弹「去登录」引导跳个人页，不发任何 `/api/ai/*` 请求）；
+- **`pages/reports/index.vue`**：底部「AI 财务分析」卡加 `v-if="authStore.isLoggedIn"`，未登录隐藏（`generateAnalysis` 原有登录守卫保留）；
+- **`pages/ai-assistant/index.vue`**（前置防 401 守卫）：
+  - `onMounted` 仅在 `authStore.isLoggedIn` 时才调 `getAiStatus()`，未登录直接跳过，绝不向 `/api/ai/*` 发无 Token 请求；
+  - `isLoggedOut()` 改为 `!authStore.isLoggedIn || !store.activeLedger`；发送消息、点快捷示例、点语音输入前均先校验，未登录走 `pushLoginGuide()` 展示友好引导（「请先登录后使用 AI 财务助理」+「← 返回登录」按钮），不触发 401；
+  - 欢迎卡未登录态改展示登录引导（文案「请先登录，即可同步云端账本并解锁 AI 语音记账」+ 返回按钮），不再展示快捷示例；
+- **`pages/mine/index.vue`**（轻量文案）：未登录引导卡副标题下补一句静态文案「登录后可同步云端账本并解锁 AI 语音记账」（不新增弹窗或请求）。
+
+---
+
 ## 2026-12-11 · Phase 6C-2b v1.2：AI 分析图表/重复渲染修复 + 录音两段式交互重构
 
 对应 commit：（本条）

@@ -1,8 +1,8 @@
 <!-- 概览 / 手机明细首页：4 统计卡 + 分类占比环形图 + 每日趋势 + 预算进度 + 最近流水 -->
 <template>
   <view class="page" :class="themeStore.themeClass">
-    <!-- AI 智能助手入口横幅（Phase 6C-2a） -->
-    <view class="ai-banner" @click="openAiAssistant">
+    <!-- AI 智能助手入口横幅（Phase 6C-2a；仅已登录态渲染，未登录隐藏避免触发 /api/ai/* 401） -->
+    <view v-if="authStore.isLoggedIn" class="ai-banner" @click="openAiAssistant">
       <view class="ai-banner-content">
         <text class="ai-banner-title">AI 智能助手</text>
         <text class="ai-banner-sub">试试语音或对话记账，省心省事</text>
@@ -111,6 +111,7 @@
 <script>
 import { ref, computed } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { useAuthStore } from '../../store/auth.js'
 import { useThemeStore } from '../../store/theme.js'
 import { dayKey, monthKey, displayTime, sortDescByOccurredAt } from '../../utils/datetime.js'
 import EChartBox from '../../components/echart-box.vue'
@@ -123,6 +124,7 @@ export default {
   emits: ['view-all'],
   setup(props, { emit }) {
     const store = useLedgerStore()
+    const authStore = useAuthStore()
     const themeStore = useThemeStore()
     const tk = computed(() => themeStore.chartTokens)
     const expenseColor = computed(() => tk.value.expenseColor)
@@ -393,11 +395,13 @@ export default {
     }
 
     function openAiAssistant() {
+      if (!authStore.isLoggedIn) return
       uni.navigateTo({ url: '/pages/ai-assistant/index' })
     }
 
     return {
       CIRC, summary, totalBalance,
+      authStore,
       themeStore, expenseColor, incomeColor,
       donutSegments, dailyBars, barW, barY, barH,
       donutOption, trendOption,

@@ -37,8 +37,8 @@
       <text class="amount-value">{{ displayAmount }}</text>
     </view>
 
-    <!-- Phase 6C-2b：语音快录 + AI 对话记账 双胶囊操作条（两段式点击录音） -->
-    <view class="quick-action-row">
+    <!-- Phase 6C-2b：语音快录 + AI 对话记账 双胶囊操作条（仅已登录态渲染，未登录隐藏避免触发 /api/ai/* 401） -->
+    <view v-if="authStore.isLoggedIn" class="quick-action-row">
       <view class="quick-capsule quick-capsule-voice" :class="{ 'is-recording': recording }" @click="startVoice">
         <text class="quick-capsule-icon">🎤</text>
         <text class="quick-capsule-label">语音输入</text>
@@ -230,6 +230,7 @@
 <script>
 import { ref, computed, onMounted } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
+import { useAuthStore } from '../../store/auth.js'
 import { useThemeStore } from '../../store/theme.js'
 import { todayLocalDate, nowLocalTime, composeOccurredAt, monthKey } from '../../utils/datetime.js'
 import { getNavBarMetrics } from '../../utils/compat.js'
@@ -245,6 +246,7 @@ export default {
   emits: ['saved'],
   setup(props, { emit }) {
     const themeStore = useThemeStore()
+    const authStore = useAuthStore()
     const navMetrics = getNavBarMetrics()
     function goBack() {
       if (props.inDrawer) { emit('saved'); return }
@@ -425,12 +427,25 @@ export default {
     const recording = ref(false)
 
     function openAiAssistant() {
+      if (!authStore.isLoggedIn) return
       uni.navigateTo({ url: '/pages/ai-assistant/index' })
     }
 
     // 点一下「语音输入」→ 校验并申请 scope.record 权限 → 真正启动录音后再展示浮层
     async function startVoice() {
       if (recording.value) return
+      if (!authStore.isLoggedIn) {
+        uni.showModal({
+          title: '请先登录',
+          content: '登录后即可使用 AI 语音记账',
+          confirmText: '去登录',
+          cancelText: '取消',
+          success: (r) => {
+            if (r.confirm) uni.navigateTo({ url: '/pages/mine/index' })
+          },
+        })
+        return
+      }
 
       const result = await startRecording({
         onStop: async (rec, err) => {
@@ -508,6 +523,7 @@ export default {
       showAccountPicker, showDatePicker, showTimePicker,
       pickAccount, onDatePick, onTimePick, todayStr, nowLocalTime,
       recording, startVoice, finishVoice, cancelVoice, openAiAssistant,
+      authStore,
     }
   },
 }

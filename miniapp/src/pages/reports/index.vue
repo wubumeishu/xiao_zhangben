@@ -66,8 +66,8 @@
       <text class="nw-hint">基于当前账户余额与历史流水智能倒推估算</text>
     </view>
 
-    <!-- Phase 6C-2b：AI 财务分析卡 -->
-    <view class="ai-analysis-card">
+    <!-- Phase 6C-2b：AI 财务分析卡（仅已登录态渲染，未登录隐藏避免触发 /api/ai/* 401） -->
+    <view v-if="authStore.isLoggedIn" class="ai-analysis-card">
       <view class="ai-analysis-head">
         <text class="ai-analysis-title">AI 财务分析</text>
         <view class="ai-analysis-btn" :class="{ 'is-loading': aiLoading }" @click="generateAnalysis">
