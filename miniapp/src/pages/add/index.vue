@@ -37,6 +37,18 @@
       <text class="amount-value">{{ displayAmount }}</text>
     </view>
 
+    <!-- Phase 6C-2b：语音快录 + AI 对话记账 双胶囊操作条 -->
+    <view class="quick-action-row">
+      <view class="quick-capsule quick-capsule-voice" :class="{ 'is-recording': recording }" @click="toggleVoice">
+        <text class="quick-capsule-icon">{{ recording ? '⏹' : '🎤' }}</text>
+        <text class="quick-capsule-label">{{ recording ? '停止录音' : '语音输入' }}</text>
+      </view>
+      <view class="quick-capsule quick-capsule-ai" @click="openAiAssistant">
+        <text class="quick-capsule-icon">✦</text>
+        <text class="quick-capsule-label">AI 对话记账</text>
+      </view>
+    </view>
+
     <!-- 同步开关 + 分类 + 元数据：中间可滚动区 -->
     <scroll-view class="add-scroll" scroll-y>
     <view class="sync-row">
@@ -203,8 +215,10 @@
 import { ref, computed, onMounted } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
 import { useThemeStore } from '../../store/theme.js'
-import { todayLocalDate, nowLocalTime, composeOccurredAt } from '../../utils/datetime.js'
+import { todayLocalDate, nowLocalTime, composeOccurredAt, monthKey } from '../../utils/datetime.js'
 import { getNavBarMetrics } from '../../utils/compat.js'
+import { transcribeAudio, parseRecord } from '../../api/ai.js'
+import { startRecording, stopRecording } from '../../utils/recorder.js'
 
 export default {
   name: 'AddPage',
@@ -391,6 +405,74 @@ export default {
       }
     }
 
+    // ── Phase 6C-2b：语音快录 + AI 对话记账 ──
+    const recording = ref(false)
+
+    function openAiAssistant() {
+      uni.navigateTo({ url: '/pages/ai-assistant/index' })
+    }
+
+    async function toggleVoice() {
+      if (recording.value) {
+        stopVoice()
+        return
+      }
+      recording.value = true
+
+      const result = await startRecording({
+        onStop: async (rec, err) => {
+          recording.value = false
+          if (err) {
+            uni.showToast({ title: err, icon: 'none' })
+            return
+          }
+          // 上传并转写
+          uni.showLoading({ title: '正在识别语音...' })
+          const uploadRes = await transcribeAudio(rec.tempFilePath)
+          uni.hideLoading()
+          if (!uploadRes.ok) {
+            uni.showToast({ title: uploadRes.error || '语音识别失败', icon: 'none' })
+            return
+          }
+          const text = (uploadRes.data && uploadRes.data.text) || ''
+          if (!text.trim()) {
+            uni.showToast({ title: '未识别到语音内容', icon: 'none' })
+            return
+          }
+          // 调用 parseRecord 智能填充
+          uni.showLoading({ title: '正在解析...' })
+          const ledgerId = store.activeLedgerId
+          const cats = store.activeCategories.map((c) => ({ id: c.id, name: c.name, type: c.type, icon: c.icon, color: c.color }))
+          const accts = store.activeAccounts.map((a) => ({ id: a.id, name: a.name, type: a.type }))
+          const parseRes = await parseRecord({
+            ledger_id: ledgerId,
+            text,
+            categories: cats,
+            accounts: accts,
+          })
+          uni.hideLoading()
+          if (!parseRes.ok) {
+            uni.showToast({ title: parseRes.error || '解析失败，请重试', icon: 'none' })
+            return
+          }
+          const draft = parseRes.data || {}
+          // 回填表单
+          form.value.type = draft.type === 'income' ? 'income' : draft.type === 'transfer' ? 'transfer' : 'expense'
+          amountRaw.value = String(draft.amount || '0')
+          if (draft.category_id) form.value.categoryId = draft.category_id
+          if (draft.account_id) form.value.accountId = draft.account_id
+          if (draft.date) form.value.date = String(draft.date).slice(0, 10)
+          if (draft.note) form.value.note = draft.note
+          uni.showToast({ title: '已智能填充，请核对后保存', icon: 'success' })
+        },
+      })
+      void result
+    }
+
+    function stopVoice() {
+      stopRecording()
+    }
+
     return {
       navMetrics, goBack, themeStore, typeActiveStyle, typeColor,
       typeOptions, amountRaw, form, displayAmount,
@@ -399,6 +481,7 @@ export default {
       nameOf, catIconStyle, onKey, canSave, save,
       showAccountPicker, showDatePicker, showTimePicker,
       pickAccount, onDatePick, onTimePick, todayStr, nowLocalTime,
+      recording, toggleVoice, stopVoice, openAiAssistant,
     }
   },
 }
@@ -487,6 +570,45 @@ export default {
   font-size: 40px; font-weight: 700; color: var(--xzb-text-primary);
   margin-left: 4px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Phase 6C-2b：语音快录 + AI 对话记账 双胶囊操作条 */
+.quick-action-row {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--xzb-nav-bg);
+  border-bottom: 1px solid var(--xzb-border);
+  flex-shrink: 0;
+}
+.quick-capsule {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--xzb-border);
+  background: var(--xzb-bg-card);
+  color: var(--xzb-text-primary);
+  box-shadow: var(--xzb-shadow-card);
+}
+.quick-capsule:active { background: var(--xzb-bg-subtle); }
+.quick-capsule-icon { font-size: 14px; }
+.quick-capsule-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick-capsule-ai {
+  background: var(--xzb-ai-banner-bg, #EFF6FF);
+  border-color: var(--xzb-ai-banner-border, #BFDBFE);
+  color: var(--xzb-primary-soft-text, #2563EB);
+}
+.quick-capsule-voice.is-recording {
+  background: var(--xzb-voice-btn-bg, #2563EB);
+  border-color: var(--xzb-voice-btn-bg, #2563EB);
+  color: var(--xzb-primary-text, #FFFFFF);
 }
 
 .sync-row {

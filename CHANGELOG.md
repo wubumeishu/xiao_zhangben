@@ -4,6 +4,34 @@
 
 ---
 
+## 2026-12-11 · Phase 6C-2b：v1.1 收官——记一笔语音快录 + 报表 AI 财务分析卡 + 账户合规状态标签
+
+对应 commit：（本条）
+
+> `miniapp/` 与 `CHANGELOG.md` 改动；`server/` `client/` `admin/` 零污染（`git diff backup-before-mp-weixin -- client/` 为 0 行）。
+> 主包编译产物 **973 KB < 1800 KB**，分包 **16 KB < 2048 KB**；`pnpm lint` exit 0（0 error），`pnpm build:mp-weixin` exit 0。
+
+### 记一笔页（`miniapp/src/pages/add/index.vue`）
+- 金额展示区下方、分类网格上方新增紧凑双胶囊操作条：
+  - **语音输入** 胶囊：点击开始/停止录音（复用 `utils/recorder.js` 16kHz WAV + `transcribeAudio` 转写），调 `parseRecord` 智能回填 `type`/`amount`/`category_id`/`account_id`/`date`/`note`，Toast 提示「已智能填充，请核对后保存」；
+  - **AI 对话记账** 胶囊：`uni.navigateTo` 跳转 `/pages/ai-assistant/index`；
+- 录音中胶囊高亮为 `--xzb-voice-btn-bg` 主色态；不破坏 100vh 贴底键盘与分类网格滚动高度。
+
+### 报表页（`miniapp/src/pages/reports/index.vue`）
+- 收支趋势图表下方新增「AI 财务分析」卡（消费 `--xzb-ai-banner-bg` / `--xzb-ai-banner-border`）：
+  - 顶部标题 + 「生成分析 / 重新生成」按钮（`aiLoading` 防抖防连点）；
+  - 调 `buildClientSummary` + `getReportAnalysis`（按当前选中月份与活跃账本），展示 `headline`（核心结论）、`highlights`（要点列表）、`suggestion`（实操建议），命中缓存时标注「命中缓存」；
+  - 按 `selMonth` 键保留本次会话已加载结果，切换月份未加载时展示一键生成引导；
+  - 未登录态点击友好提示「请先登录后再使用 AI 分析」，后端 503 给「AI 服务暂不可用」中文提示。
+
+### 账户页（`miniapp/src/pages/accounts/index.vue`）
+- 每个账户卡片余额下方新增合规状态胶囊（保持极简/纯白双主题零回归）：
+  - 活跃账户展示柔和绿标签「余额联动已开启」；
+  - 依据 `authStore.isLoggedIn` 与 `syncEngine.isSyncing()`/`lastSyncFailed()` 展示同步状态胶囊：「云端已同步」/「云端同步中」/「仅本地存储」/「云端同步失败」；
+- 全仓已确认无「自动记账已开启」等违规虚标文案。
+
+---
+
 ## 2026-12-11 · Phase 6C-2a：小程序 AI 基础层 + 独立「AI 财务助理」对话页 + 明细页入口横幅
 
 对应 commit：（本条）

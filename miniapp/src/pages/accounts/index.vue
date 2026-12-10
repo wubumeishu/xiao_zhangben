@@ -28,6 +28,15 @@
         <view class="acct-info">
           <text class="acct-name">{{ a.name }}</text>
           <text class="acct-type">{{ a.type }}</text>
+          <!-- Phase 6C-2b：合规状态标签 -->
+          <view class="acct-status-row">
+            <view class="acct-status-pill acct-status-pill-green">
+              <text>余额联动已开启</text>
+            </view>
+            <view class="acct-status-pill" :class="syncStatusClass">
+              <text>{{ syncStatusLabel }}</text>
+            </view>
+          </view>
         </view>
         <view class="acct-right">
           <text class="acct-balance" :class="{ negative: balOf(a.id) < 0 }">
@@ -107,8 +116,10 @@
 import { ref, computed, reactive } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
 import { useThemeStore } from '../../store/theme.js'
+import { useAuthStore } from '../../store/auth.js'
 import { kvGet, kvSet } from '../../utils/storage.js'
 import { sortDescByOccurredAt, displayTime } from '../../utils/datetime.js'
+import { isSyncing, lastSyncFailed } from '../../services/syncEngine.js'
 
 // 内置类型 + 可扩展
 const BUILTIN_TYPES = ['现金', '银行卡', '支付宝', '微信', '信用卡']
@@ -118,10 +129,25 @@ export default {
   setup() {
     const store = useLedgerStore()
     const themeStore = useThemeStore()
+    const authStore = useAuthStore()
 
     const accounts = computed(() => store.activeAccounts)
     const totalBalance = computed(() => {
       return accounts.value.reduce((sum, a) => sum + (Number(store.balances[a.id]) || 0), 0)
+    })
+
+    // Phase 6C-2b：同步状态标签（真实文案，合规）
+    const syncStatusLabel = computed(() => {
+      if (!authStore.isLoggedIn) return '仅本地存储'
+      if (isSyncing()) return '云端同步中'
+      if (lastSyncFailed()) return '云端同步失败'
+      return '云端已同步'
+    })
+    const syncStatusClass = computed(() => {
+      if (!authStore.isLoggedIn) return 'acct-status-pill-gray'
+      if (isSyncing()) return 'acct-status-pill-blue'
+      if (lastSyncFailed()) return 'acct-status-pill-red'
+      return 'acct-status-pill-green'
     })
 
     function fmt(v) {
@@ -260,6 +286,7 @@ export default {
       showSheet, editingId, form, allTypes,
       openCreate, openEdit, onTypePick, doSave, confirmDelete,
       themeStore,
+      syncStatusLabel, syncStatusClass,
     }
   },
 }
@@ -319,6 +346,42 @@ export default {
 .acct-info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .acct-name { font-size: 14px; font-weight: 600; color: var(--xzb-text-primary); }
 .acct-type { font-size: 11px; color: var(--xzb-text-muted); }
+
+/* Phase 6C-2b：合规状态标签 */
+.acct-status-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.acct-status-pill {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+.acct-status-pill-green {
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--xzb-income-text, #10B981);
+  border-color: rgba(16, 185, 129, 0.2);
+}
+.acct-status-pill-blue {
+  background: var(--xzb-primary-bg, #EFF6FF);
+  color: var(--xzb-primary-soft-text, #2563EB);
+  border-color: var(--xzb-ai-banner-border, #BFDBFE);
+}
+.acct-status-pill-gray {
+  background: var(--xzb-bg-subtle, #F7F8FA);
+  color: var(--xzb-text-secondary, #6B7280);
+  border-color: var(--xzb-border, #EAEDF2);
+}
+.acct-status-pill-red {
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--xzb-expense-text, #EF4444);
+  border-color: rgba(239, 68, 68, 0.2);
+}
+
 .acct-right { display: flex; align-items: center; gap: 8px; }
 .acct-balance {
   font-size: 16px; font-weight: 700;

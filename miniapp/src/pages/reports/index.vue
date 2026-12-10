@@ -66,6 +66,37 @@
       <text class="nw-hint">基于当前账户余额与历史流水智能倒推估算</text>
     </view>
 
+    <!-- Phase 6C-2b：AI 财务分析卡 -->
+    <view class="ai-analysis-card">
+      <view class="ai-analysis-head">
+        <text class="ai-analysis-title">AI 财务分析</text>
+        <view class="ai-analysis-btn" :class="{ 'is-loading': aiLoading }" @click="generateAnalysis">
+          <text>{{ aiLoading ? '生成中...' : (aiResult[selMonth] ? '重新生成' : '生成分析') }}</text>
+        </view>
+      </view>
+      <view v-if="aiResult[selMonth]" class="ai-analysis-body">
+        <view class="ai-analysis-headline">
+          <text class="ai-analysis-headline-label">核心结论</text>
+          <text class="ai-analysis-headline-text">{{ aiResult[selMonth].headline }}</text>
+        </view>
+        <view v-if="aiResult[selMonth].highlights && aiResult[selMonth].highlights.length" class="ai-analysis-highlights">
+          <text class="ai-analysis-section-label">要点</text>
+          <view v-for="(h, i) in aiResult[selMonth].highlights" :key="i" class="ai-analysis-highlight-item">
+            <text class="ai-analysis-bullet">•</text>
+            <text>{{ h }}</text>
+          </view>
+        </view>
+        <view v-if="aiResult[selMonth].suggestion" class="ai-analysis-suggestion">
+          <text class="ai-analysis-section-label">实操建议</text>
+          <text>{{ aiResult[selMonth].suggestion }}</text>
+        </view>
+        <text v-if="aiResult[selMonth].cached" class="ai-analysis-cached">命中缓存</text>
+      </view>
+      <view v-else class="ai-analysis-empty">
+        <text>点击「生成分析」获取 AI 财务建议</text>
+      </view>
+    </view>
+
     <!-- 分类分析：全部（收支同看）/ 支出 / 收入 -->
     <view class="seg-row">
       <view class="seg-group">
@@ -114,7 +145,9 @@
 import { ref, computed } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
 import { useThemeStore } from '../../store/theme.js'
+import { useAuthStore } from '../../store/auth.js'
 import { monthKey, yearKey, parseOccurredAt } from '../../utils/datetime.js'
+import { buildClientSummary, getReportAnalysis } from '../../api/ai.js'
 import EChartBox from '../../components/echart-box.vue'
 
 export default {
@@ -123,6 +156,7 @@ export default {
   setup() {
     const store = useLedgerStore()
     const themeStore = useThemeStore()
+    const authStore = useAuthStore()
     const tk = computed(() => themeStore.chartTokens)
     const period = ref('month')
     const catMode = ref('all')
@@ -389,6 +423,56 @@ export default {
       return Number((data[data.length - 1] - base0).toFixed(2))
     })
 
+    // ── Phase 6C-2b：AI 财务分析 ──
+    const aiLoading = ref(false)
+    const aiResult = ref({}) // key: 'YYYY-MM' -> { headline, highlights, suggestion, cached }
+
+    async function generateAnalysis() {
+      if (aiLoading.value) return
+      if (!authStore.isLoggedIn) {
+        uni.showToast({ title: '请先登录后再使用 AI 分析', icon: 'none' })
+        return
+      }
+      if (!store.activeLedgerId) {
+        uni.showToast({ title: '请先选择账本', icon: 'none' })
+        return
+      }
+      aiLoading.value = true
+      try {
+        const month = selMonth.value
+        const summary = buildClientSummary(store, { month })
+        const res = await getReportAnalysis({
+          ledger_id: store.activeLedgerId,
+          month,
+          client_summary: summary,
+        })
+        if (!res.ok) {
+          if (res.status === 401) {
+            uni.showToast({ title: '登录已失效，请重新登录', icon: 'none' })
+          } else if (res.status === 503) {
+            uni.showToast({ title: 'AI 服务暂不可用，请稍后再试', icon: 'none' })
+          } else {
+            uni.showToast({ title: res.error || 'AI 分析失败，请稍后再试', icon: 'none' })
+          }
+          return
+        }
+        const data = res.data || {}
+        aiResult.value = {
+          ...aiResult.value,
+          [month]: {
+            headline: data.headline || '',
+            highlights: data.highlights || [],
+            suggestion: data.suggestion || '',
+            cached: data.cached || false,
+          },
+        }
+      } catch (e) {
+        uni.showToast({ title: '网络异常，请稍后重试', icon: 'none' })
+      } finally {
+        aiLoading.value = false
+      }
+    }
+
     return {
       period, catMode, expandedRank, showMonthPicker, showYearPicker, selMonth, selYear,
       monthLabel, yearLabel, activeMonths, activeYears,
@@ -398,6 +482,7 @@ export default {
       nwScope, nwNow, nwChange, netWorthOption,
       toggleRank, fmt,
       themeStore,
+      aiLoading, aiResult, generateAnalysis,
     }
   },
 }
@@ -449,6 +534,98 @@ export default {
 .nw-stat-value.down { color: var(--xzb-expense-text, #EF4444); }
 .nw-hint { display: block; font-size: 10px; color: var(--xzb-text-muted); margin-top: 8px; }
 .empty { text-align: center; padding: 24px; color: var(--xzb-text-muted); font-size: 13px; }
+
+/* Phase 6C-2b：AI 财务分析卡 */
+.ai-analysis-card {
+  background: var(--xzb-ai-banner-bg, #EFF6FF);
+  border: 1px solid var(--xzb-ai-banner-border, #BFDBFE);
+  border-radius: var(--xzb-radius-card, 12px);
+  box-shadow: var(--xzb-shadow-card, 0 1px 2px rgba(17, 24, 39, 0.04));
+  padding: 14px;
+  margin: 0 16px 12px;
+}
+.ai-analysis-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.ai-analysis-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--xzb-primary-soft-text, #2563EB);
+}
+.ai-analysis-btn {
+  padding: 5px 12px;
+  background: var(--xzb-primary, #2563EB);
+  color: var(--xzb-primary-text, #FFFFFF);
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.ai-analysis-btn.is-loading {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.ai-analysis-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ai-analysis-headline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ai-analysis-headline-label, .ai-analysis-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--xzb-text-secondary, #6B7280);
+}
+.ai-analysis-headline-text {
+  font-size: 13px;
+  color: var(--xzb-text-primary, #111827);
+  line-height: 1.5;
+}
+.ai-analysis-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ai-analysis-highlight-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--xzb-text-primary, #111827);
+  line-height: 1.5;
+}
+.ai-analysis-bullet {
+  color: var(--xzb-primary, #2563EB);
+  flex-shrink: 0;
+}
+.ai-analysis-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ai-analysis-suggestion text:last-child {
+  font-size: 12px;
+  color: var(--xzb-text-primary, #111827);
+  line-height: 1.5;
+}
+.ai-analysis-cached {
+  font-size: 10px;
+  color: var(--xzb-text-muted, #9CA3AF);
+  margin-top: 4px;
+}
+.ai-analysis-empty {
+  text-align: center;
+  padding: 16px;
+  font-size: 12px;
+  color: var(--xzb-text-secondary, #6B7280);
+}
 
 .cat-grid { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 12px; }
 .cat-grid > .chart-card { margin: 0; }
