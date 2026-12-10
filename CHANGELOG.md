@@ -4,6 +4,48 @@
 
 ---
 
+## 2026-12-11 · Phase 6C-2a：小程序 AI 基础层 + 独立「AI 财务助理」对话页 + 明细页入口横幅
+
+对应 commit：（本条）
+
+> `miniapp/` 与 `CHANGELOG.md` 改动；`server/` `client/` `admin/` 零污染（`git diff backup-before-mp-weixin -- client/` 为 0 行）。
+> 主包编译产物 **963 KB < 1800 KB**，分包 **16 KB < 2048 KB**；`pnpm lint` exit 0（0 error），`pnpm build:mp-weixin` exit 0。
+
+### `miniapp/` 新增文件
+
+**`src/api/ai.js`**
+- 复用 `request.js` 的 Bearer 鉴权与 401 刷新重试，封装 5 个 AI 接口：
+  - `getAiStatus()` → `GET /api/ai/status`
+  - `transcribeAudio(filePath)` → `uni.uploadFile` 上传 16kHz 单声道 WAV 至 `POST /api/ai/transcribe`（multipart 字段 `file`）
+  - `parseRecord(payload)` → `POST /api/ai/parse-record`
+  - `sendAiChat(payload)` → `POST /api/ai/chat`
+  - `getReportAnalysis(payload)` → `POST /api/ai/report-analysis`
+- `buildClientSummary(ledgerStore, options)`：本地汇总月度/本周收支、分类占比 Top10、每日序列（当月 1~今天）、账户余额，供 AI 分析接口 `client_summary` 传入。
+
+**`src/utils/recorder.js`**
+- 封装 `uni.getRecorderManager()`，严格按 16kHz 单声道 PCM WAV 录音（`format: 'wav'`, `sampleRate: 16000`, `numberOfChannels: 1`, `duration: 30000`）；
+- 处理 `scope.record` 麦克风权限申请，拒权后引导 `uni.openSetting`；
+- 最短时长保护（< 600ms 取消并提示「说话时间太短」），返回 `{ tempFilePath, duration }`。
+
+**`src/pages/ai-assistant/index.vue`**（并注册至 `src/pages.json`，`"navigationStyle": "custom"`）
+- 根节点绑定 `:class="themeStore.themeClass"`，顶部自定义胶囊对齐导航栏（返回按钮 + 标题「AI 财务助理」）；
+- 初始欢迎卡：封闭域说明 + 3 个可一键点击发送的示例胶囊；
+- 消息流（`scroll-view` 自动滚底）支持 4 种气泡/卡片：
+  - 用户气泡（文字或带时长语音转写文本）；
+  - AI 文本气泡（分析回复或封闭域拒答提示）；
+  - **自动记账确认卡**（`intent === 'record'`）：通过 `ledgerStore.createTransaction` 写入本地账本并触发异步同步，卡片展示分类/金额/账户/日期/备注，支持「修改」（弹层编辑）与「撤回」（软删除并置灰标记「已撤回」）；
+  - **消费趋势迷你柱状图卡**（`intent === 'analysis'` 且含 `chart`）：纯 CSS/`<view>` 弹性柱状图渲染，展示标题、各柱比例、数值与横轴标签；
+- 底部输入栏（贴底 + `env(safe-area-inset-bottom)`）：左侧语音按钮（录音中显示计时浮层，结束自动调 `transcribeAudio` 再发送）、中间文本框、右侧发送按钮；
+- 未登录时友好引导去登录（不裸抛 401），后端 503 或断网给清晰中文提示。
+
+**`src/pages/overview/index.vue`**（仅加 1 处入口横幅）
+- 在 2×2 指标卡正上方新增一张圆角「AI 智能助手」横幅卡，消费 `var(--xzb-ai-banner-bg)` 和 `var(--xzb-ai-banner-border)`，点击跳转 `/pages/ai-assistant/index`，不动该页其他原有逻辑与图表。
+
+### `src/pages.json`
+- 注册 `pages/ai-assistant/index`（`"navigationStyle": "custom"`）。
+
+---
+
 ## 2026-12-10 · Phase 6C-1：封闭域 AI 财务助手 + 可切换 ASR 语音识别引擎（纯后端）
 对应 commit：（本条）
 

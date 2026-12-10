@@ -13,6 +13,13 @@
         "navigationBarTitleText": "记一笔",
         "navigationStyle": "custom"
       }
+    },
+    {
+      "path": "pages/ai-assistant/index",
+      "style": {
+        "navigationBarTitleText": "AI 财务助理",
+        "navigationStyle": "custom"
+      }
     }
   ],
   "subPackages": [

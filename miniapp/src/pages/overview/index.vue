@@ -1,6 +1,17 @@
 <!-- 概览 / 手机明细首页：4 统计卡 + 分类占比环形图 + 每日趋势 + 预算进度 + 最近流水 -->
 <template>
   <view class="page" :class="themeStore.themeClass">
+    <!-- AI 智能助手入口横幅（Phase 6C-2a） -->
+    <view class="ai-banner" @click="openAiAssistant">
+      <view class="ai-banner-content">
+        <text class="ai-banner-title">AI 智能助手</text>
+        <text class="ai-banner-sub">试试语音或对话记账，省心省事</text>
+      </view>
+      <view class="ai-banner-arrow">
+        <text>›</text>
+      </view>
+    </view>
+
     <!-- 4 张统计卡片（PC 横排 4 列，手机 2 列） -->
     <view class="summary-grid">
       <view class="sum-card expense-card">
@@ -381,6 +392,10 @@ export default {
       store.openEditTransaction(t)
     }
 
+    function openAiAssistant() {
+      uni.navigateTo({ url: '/pages/ai-assistant/index' })
+    }
+
     return {
       CIRC, summary, totalBalance,
       themeStore, expenseColor, incomeColor,
@@ -391,6 +406,7 @@ export default {
       catName, catIcon, catColor, nameOf, fmt, displayTime,
       showAll, toggleShowAll,
       editTx,
+      openAiAssistant,
     }
   },
 }
@@ -398,6 +414,41 @@ export default {
 
 <style scoped>
 .page { display: flex; flex-direction: column; background: var(--xzb-bg-page, #F7F8FA); padding-bottom: 90px; }
+
+/* Phase 6C-2a：AI 智能助手入口横幅 */
+.ai-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 16px 0;
+  padding: 14px 16px;
+  background: var(--xzb-ai-banner-bg, #EFF6FF);
+  border: 1px solid var(--xzb-ai-banner-border, #BFDBFE);
+  border-radius: var(--xzb-radius-card, 12px);
+  cursor: pointer;
+}
+.ai-banner-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ai-banner-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--xzb-primary-soft-text, #2563EB);
+}
+.ai-banner-sub {
+  font-size: 11px;
+  color: var(--xzb-text-secondary, #6B7280);
+}
+.ai-banner-arrow {
+  flex-shrink: 0;
+  font-size: 20px;
+  color: var(--xzb-primary-soft-text, #2563EB);
+  font-weight: 700;
+  margin-left: 8px;
+}
 
 .summary-grid {
   display: grid;
