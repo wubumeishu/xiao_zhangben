@@ -104,15 +104,21 @@ class ASRService:
                 logger.warning("[ASR] manifest 校验异常: %s", e)
                 raise HTTPException(503, f"模型校验异常: {e}")
 
-        # 加载模型（限制推理线程数 num_threads）
-        self._model = sherpa_onnx.OfflineRecognizer(
-            sherpa_onnx.OfflineModelConfig(
+        # 加载 SenseVoice 模型（使用专用 OfflineSenseVoiceModelConfig）
+        # 限制推理线程数 num_threads
+        feat_config = sherpa_onnx.FeatureExtractorConfig(sample_rate=16000, feature_dim=80)
+        recognizer_config = sherpa_onnx.OfflineRecognizerConfig(
+            feat_config=feat_config,
+            sense_voice_config=sherpa_onnx.OfflineSenseVoiceModelConfig(
                 model=str(model_path),
                 tokens=str(tokens_path),
-                num_threads=settings.ASR_NUM_THREADS,
-                debug=False,
-            )
+                use_itn=True,
+                language="auto",
+            ),
+            num_threads=settings.ASR_NUM_THREADS,
+            debug=False,
         )
+        self._model = sherpa_onnx.OfflineRecognizer(recognizer_config)
         self._model_loaded_at = time.monotonic()
         logger.info("[ASR] SenseVoice 模型已加载（线程数=%d）", settings.ASR_NUM_THREADS)
 
@@ -149,10 +155,16 @@ class ASRService:
         return _get_sensevoice_ctrl_re().sub("", text).strip()
 
     def _resample_audio(self, audio_bytes: bytes, content_type: str) -> np.ndarray:
-        """将音频重采样为 16kHz 单声道 WAV（numpy float32 数组）。"""
-        # 简单处理：假设输入已是 16kHz 单声道 WAV（小程序 6C-2 录音默认格式）
-        # 对 mp3/m4a/aac 等格式，实际部署建议用 ffmpeg 预处理或更完整的解码库
-        # 这里仅做基础 WAV 解析与重采样
+        """将音频重采样为 16kHz 单声道 WAV（numpy float32 数组）。
+
+        原生支持格式（纯 Python wave + numpy，无额外依赖）：
+        - WAV（PCM 16-bit / 8-bit / 32-bit，单声道或多声道，任意采样率自动重采样到 16kHz）
+
+        不支持的格式：
+        - MP3 / M4A / AAC：需 ffmpeg 或 pydub 等额外解码库（未在 requirements 引入，保持轻量）。
+          若未来需要支持，建议在客户端统一录 16kHz WAV 直传（小程序 6C-2 默认格式），
+          或在 Dockerfile 安装 ffmpeg 并扩展本方法。
+        """
         try:
             with wave.open(io.BytesIO(audio_bytes), "rb") as wf:
                 n_channels = wf.getnchannels()
@@ -188,9 +200,12 @@ class ASRService:
             return audio_float
 
         except wave.Error:
-            # 非标准 WAV（可能是 mp3/m4a/aac），尝试用 pydub/ffmpeg 解码
-            # 这里简化处理：抛错提示需预处理
-            raise HTTPException(400, "仅支持 WAV 格式（16kHz 单声道），请在客户端预处理或联系管理员部署完整解码库")
+            # 非标准 WAV（可能是 mp3/m4a/aac），纯 wave 模块无法解析
+            raise HTTPException(
+                400,
+                "不支持的音频格式（仅原生支持 PCM WAV 16kHz 单声道）。"
+                "MP3/M4A/AAC 需客户端先转 WAV 或联系管理员部署 ffmpeg 解码。"
+            )
 
     async def transcribe_audio(self, audio_bytes: bytes, filename: str, content_type: str) -> dict:
         """统一语音识别入口。

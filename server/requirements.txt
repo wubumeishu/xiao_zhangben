@@ -12,4 +12,7 @@ pytest>=8.0
 pytest-asyncio>=0.23
 # Phase 6C-1 AI / ASR
 numpy>=1.26
-# sherpa-onnx 可选：ASR_PROVIDER=local_sensevoice 时需要（通过 pip install sherpa-onnx 安装，缺失时不阻断服务启动）
+# 本地 SenseVoice 语音识别（ASR_PROVIDER=local_sensevoice 时需要）
+# 提供 Linux x86_64 + Python 3.12 官方预编译 manylinux wheel（约 4 MB，含 onnxruntime）
+# 缺失时不阻断服务启动（本地模式调接口返回 503，api 模式不受影响）
+sherpa-onnx>=2.0.4

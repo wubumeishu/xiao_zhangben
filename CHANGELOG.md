@@ -55,7 +55,16 @@
    - `intent: "refuse"`：礼貌封闭域引导话术 `reply`。
 5. **`POST /api/ai/report-analysis`**：供「报表」页底部 AI 财务分析卡使用。入参 `{ ledger_id, month, client_summary?, force_refresh? }`，返回 `{ month, headline, highlights, suggestion, cached, generated_at }`；按 `(user_id, ledger_id, month, summary_hash)` 做幂等缓存（若落库请使用独立新表 `ai_analysis_cache` 并走幂等建表），账单未变不重复调大模型。
 
-**新增依赖**：`numpy>=1.26`（requirements.txt），`sherpa-onnx` 可选（ASR_PROVIDER=local_sensevoice 时需要，缺失时不阻断服务启动）
+**新增依赖**：`numpy>=1.26` + `sherpa-onnx>=2.0.4`（requirements.txt）
+- `sherpa-onnx` 提供 Linux x86_64 + Python 3.12 官方预编译 manylinux wheel（约 4 MB，含 onnxruntime），`python:3.12-slim` 容器可干净构建
+- 本地模式（`ASR_PROVIDER=local_sensevoice`）需要 `sherpa-onnx`，缺失时调接口返回 503 中文提示（不阻断服务启动）；API 模式（`ASR_PROVIDER=api`）不需要 `sherpa-onnx`
+
+**音频格式支持说明**（`asr_service.py`）
+- **原生支持（纯 `wave` + `numpy`，无额外依赖）**：PCM WAV（16-bit / 8-bit / 32-bit，单声道或多声道，任意采样率自动重采样到 16kHz）
+- **不支持（需额外解码库）**：MP3 / M4A / AAC——保持轻量设计，未引入 `ffmpeg` 或 `pydub`
+  - **推荐方案**：小程序 6C-2 统一录 16kHz WAV 直传（微信 `RecorderManager` 默认支持）
+  - **备选方案**：若必须支持 MP3/M4A，需在 `Dockerfile` 安装 `ffmpeg` 并扩展 `asr_service._resample_audio` 方法
+  - 当前实现：收到非 WAV 文件时返回 HTTP 400 中文提示「不支持的音频格式（仅原生支持 PCM WAV）」
 
 **自动化测试**（`server/tests/test_phase6c_ai.py`，17 项全过）
 - 无 `AI_API_KEY` / 无本地语音模型时正常启动且调接口返回 503 ×3
@@ -104,6 +113,7 @@ python scripts/download_sensevoice.py --verify-only --model-dir /app/data/models
 - Phase 6C-1 新增 17 项测试全过 + Phase 6B 23 项回归全过（共 40 项）
 - `git diff backup-before-mp-weixin -- client/ admin/ miniapp/` = 0 行
 - 未配置 AI_API_KEY / 未下载模型时，`/api/health` 返回 200，调用 AI/ASR 接口返回 503 中文提示
+- `sherpa-onnx>=2.0.4` 官方预编译 manylinux wheel（Linux x86_64 + Python 3.12，约 4 MB）确认存在，`python:3.12-slim` 容器可干净构建
 
 ---
 
