@@ -4,6 +4,109 @@
 
 ---
 
+## 2026-12-10 · Phase 6C-1：封闭域 AI 财务助手 + 可切换 ASR 语音识别引擎（纯后端）
+对应 commit：（本条）
+
+> `server/` 后端改造，`client/` `admin/` `miniapp/` 零污染（`git diff backup-before-mp-weixin -- client/ admin/ miniapp/` 均为 0 行）。
+> 全部测试通过（Phase 6C-1 17 项 + Phase 6B 23 项回归，共 40 项全过）。
+
+### 后端（`server/`）
+
+**环境变量配置**（`server/app/core/config.py` & `server/.env.example`）
+- AI 大模型（默认对齐 Agnes `agnes-3.0-flash`，标准 OpenAI 兼容协议）：
+  - `AI_BASE_URL`（默认 `https://apihub.agnes-ai.com/v1`）
+  - `AI_API_KEY`（默认空）
+  - `AI_MODEL`（默认 `agnes-3.0-flash`）
+  - `AI_TIMEOUT_SECONDS`（默认 `45`）
+- 可切换 ASR 语音识别引擎：
+  - `ASR_PROVIDER`（`local_sensevoice` / `api` / `disabled`，默认 `local_sensevoice`）
+  - `ASR_MODEL_DIR`（默认 `/app/data/models/sensevoice`）
+  - `ASR_IDLE_UNLOAD_SECONDS`（默认 `300`）
+  - `ASR_NUM_THREADS`（默认 `2`）
+  - `ASR_API_BASE_URL` / `ASR_API_KEY` / `ASR_API_MODEL`（供 `ASR_PROVIDER=api` 调用 OpenAI 兼容 `/audio/transcriptions`）
+
+**双引擎 ASR 服务**（新建 `server/app/services/asr_service.py`）
+- 统一入口 `transcribe_audio(audio_bytes, filename, content_type) -> dict`（返回 `{ text, language, duration_ms, provider }`）。
+- 校验音频大小 `<= 5 MB`；优先用 Python 内置 `wave` + `numpy` 解析重采样 16kHz 单声道 WAV。
+- **`local_sensevoice` 模式**：
+  - 延迟 `import sherpa_onnx`（缺依赖时不阻断服务启动，调接口时返回 503）；
+  - 从 `ASR_MODEL_DIR` 读取 `model.int8.onnx` 与 `tokens.txt`；若存在 `manifest.json`（含 SHA-256）则在首次加载前强制校验 SHA-256，校验不通过拒绝加载并报明确中文提示；
+  - 懒加载 + 超过 `ASR_IDLE_UNLOAD_SECONDS` 自动卸载释放内存 + `asyncio.Semaphore(1)` 排队；
+  - 自动清洗 SenseVoice 输出的情感/语种控制符（如 `<|zh|><|NEUTRAL|><|Speech|>`），只返回干净文本。
+- **`api` 模式**：通过 `httpx` 转发至 `{ASR_API_BASE_URL}/audio/transcriptions`。
+
+**服务器模型下载与校验脚本**（新建 `server/scripts/download_sensevoice.py`）
+- 一键下载 `sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`（int8 版 `model.int8.onnx` + `tokens.txt`）至 `ASR_MODEL_DIR`；
+- 支持国内镜像源参数（`--mirror` / ModelScope / hf-mirror），下载完成后自动计算并写入 `manifest.json`（文件大小 + SHA-256），支持 `--verify-only` 离线复验。
+
+**封闭域财务 AI 服务**（新建 `server/app/services/ai_service.py`）
+- 通过 `httpx` 调用 `{AI_BASE_URL}/chat/completions`（标准 OpenAI 兼容 JSON 协议，内置容错 JSON 提取，能处理模型输出带 ```json 包裹的情况）。
+- 严格封闭域中文 System Prompt，越界请求一律返回 `intent: "refuse"`。
+- **真实数据驱动**：消费分析与迷你趋势柱状图数据严禁大模型瞎编——优先使用前端传入的 `client_summary`，未传时由后端安全聚合当前用户所属 `ledger_id` 的 SQLite 真实流水生成精确统计值。
+
+**AI 路由与缓存**（新建 `server/app/api/ai.py`，在 `main.py` 注册前缀 `/api/ai`）
+全部接口均需 Bearer JWT 鉴权，并严格校验 `ledger_id` 归属当前用户（越权返回 403/404）：
+1. **`GET /api/ai/status`**：返回 `{ ai_configured, ai_model, asr_provider, asr_ready, asr_model_loaded }`。
+2. **`POST /api/ai/transcribe`**（`multipart/form-data`，字段 `file`）：语音转文字，返回 `{ text, provider, duration_ms }`。
+3. **`POST /api/ai/parse-record`**：供「记一笔」页快录使用。入参 `{ ledger_id, text, client_date?, categories?, accounts? }`，返回 `{ type, amount, category_id, category_name, account_id, account_name, date, note, confidence, raw_text }`。
+4. **`POST /api/ai/chat`**：供「AI 财务助理」对话页使用。入参 `{ ledger_id, message, client_date?, categories?, accounts?, client_summary?, history? }`，返回三种形态：
+   - `intent: "record"`：`reply` + 结构化 `records`（数组，支持单条或多条记账草稿，供前端落本地库并展示修改/撤回卡）；
+   - `intent: "analysis"`：`reply` + 可选迷你柱状图 `chart`（`{ title, subtitle, labels, values, unit: "元" }`，基于真实账单聚合）；
+   - `intent: "refuse"`：礼貌封闭域引导话术 `reply`。
+5. **`POST /api/ai/report-analysis`**：供「报表」页底部 AI 财务分析卡使用。入参 `{ ledger_id, month, client_summary?, force_refresh? }`，返回 `{ month, headline, highlights, suggestion, cached, generated_at }`；按 `(user_id, ledger_id, month, summary_hash)` 做幂等缓存（若落库请使用独立新表 `ai_analysis_cache` 并走幂等建表），账单未变不重复调大模型。
+
+**新增依赖**：`numpy>=1.26`（requirements.txt），`sherpa-onnx` 可选（ASR_PROVIDER=local_sensevoice 时需要，缺失时不阻断服务启动）
+
+**自动化测试**（`server/tests/test_phase6c_ai.py`，17 项全过）
+- 无 `AI_API_KEY` / 无本地语音模型时正常启动且调接口返回 503 ×3
+- `parse-record` 正确解析并匹配分类与账户 ID + 越权访问拦截 ×2
+- `chat` 覆盖 `record`（自动记账）、`analysis`（带真实聚合柱状图数据）、`refuse`（闲聊/荐股拒答）×3
+- `report-analysis` 首次生成 + 二次命中缓存 + 账单变更刷新 ×3
+- `transcribe` 覆盖 `local_sensevoice`（懒加载、控制符清洗、SHA-256 校验失败拦截、空闲卸载）、`api` 转发、超大/非法格式拒绝 ×3
+- 越权访问他人 `ledger_id` 拦截 ×1
+
+### 红线核对
+- `git diff backup-before-mp-weixin -- client/ admin/ miniapp/` = 0 行
+- 未配置 `AI_API_KEY` 或未下载本地语音模型时，FastAPI 100% 正常启动且 `/api/health` 返回 200，仅调用对应接口时返回清晰 HTTP 503 中文提示
+- 记账解析接口只返回结构化草稿（自动匹配 `category_id` / `account_id`），不直接替小程序写入业务账本表（Local-First 架构零冲突）
+- 本地 SenseVoice 绝对不可启动常驻！已实现按需懒加载 + 空闲超时自动卸载（默认 300 秒释放模型并 `gc.collect()`）+ 单并发锁（`asyncio.Semaphore(1)`）+ 限制推理线程数（默认 `num_threads=2`）
+
+### 上线后需在宝塔执行的环境变量与模型下载命令
+```
+# Phase 6C-1 AI 财务助手 + ASR 语音识别（server/.env）
+AI_API_KEY=sk_xxx
+# 可选：覆盖默认 AI 模型
+# AI_BASE_URL=https://apihub.agnes-ai.com/v1
+# AI_MODEL=agnes-3.0-flash
+# AI_TIMEOUT_SECONDS=45
+
+# ASR 语音识别引擎配置
+# ASR_PROVIDER=local_sensevoice  # 或 api / disabled
+# ASR_MODEL_DIR=/app/data/models/sensevoice
+# ASR_IDLE_UNLOAD_SECONDS=300
+# ASR_NUM_THREADS=2
+# ASR_API_BASE_URL=  # ASR_PROVIDER=api 时填写
+# ASR_API_KEY=
+# ASR_API_MODEL=whisper-1
+```
+
+**下载本地语音模型（首次部署时执行）**：
+```
+cd /opt/xiao-zhangben/server  # 或实际 server 目录
+python scripts/download_sensevoice.py --model-dir /app/data/models/sensevoice
+# 国内镜像加速：
+python scripts/download_sensevoice.py --mirror hf-mirror --model-dir /app/data/models/sensevoice
+# 离线复验：
+python scripts/download_sensevoice.py --verify-only --model-dir /app/data/models/sensevoice
+```
+
+### 验收
+- Phase 6C-1 新增 17 项测试全过 + Phase 6B 23 项回归全过（共 40 项）
+- `git diff backup-before-mp-weixin -- client/ admin/ miniapp/` = 0 行
+- 未配置 AI_API_KEY / 未下载模型时，`/api/health` 返回 200，调用 AI/ASR 接口返回 503 中文提示
+
+---
+
 ## 2026-12-10 · Phase 6B 真机修复（第二批）：空壳账本补齐 + page-container 根治 + 头像/昵称组件加固
 对应 commit：（本条）
 

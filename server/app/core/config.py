@@ -49,6 +49,23 @@ class Settings:
         str(_SERVER_DIR / "avatars"),
     )
 
+    # Phase 6C-1 AI 财务助手 + ASR 语音识别
+    # AI 大模型（默认对齐 Agnes agnes-3.0-flash，标准 OpenAI 兼容协议）
+    AI_BASE_URL: str = os.getenv("AI_BASE_URL", "https://apihub.agnes-ai.com/v1")
+    AI_API_KEY: str = os.getenv("AI_API_KEY", "")
+    AI_MODEL: str = os.getenv("AI_MODEL", "agnes-3.0-flash")
+    AI_TIMEOUT_SECONDS: int = int(os.getenv("AI_TIMEOUT_SECONDS", "45"))
+
+    # 可切换 ASR 语音识别引擎
+    ASR_PROVIDER: str = os.getenv("ASR_PROVIDER", "local_sensevoice")  # local_sensevoice / api / disabled
+    ASR_MODEL_DIR: str = os.getenv("ASR_MODEL_DIR", "/app/data/models/sensevoice")
+    ASR_IDLE_UNLOAD_SECONDS: int = int(os.getenv("ASR_IDLE_UNLOAD_SECONDS", "300"))
+    ASR_NUM_THREADS: int = int(os.getenv("ASR_NUM_THREADS", "2"))
+    # ASR API 模式配置（ASR_PROVIDER=api 时使用，OpenAI 兼容 /audio/transcriptions）
+    ASR_API_BASE_URL: str = os.getenv("ASR_API_BASE_URL", "")
+    ASR_API_KEY: str = os.getenv("ASR_API_KEY", "")
+    ASR_API_MODEL: str = os.getenv("ASR_API_MODEL", "whisper-1")
+
 settings = Settings()
 
 def _validate_production():

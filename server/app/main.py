@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.db.database import engine, Base, ensure_user_schema
-from app.api import auth, health, sync, admin, telemetry, wechat
+from app.api import auth, health, sync, admin, telemetry, wechat, ai
 
 # 导入所有模型确保建表
 import app.models  # noqa: F401
@@ -38,6 +38,7 @@ app.include_router(wechat.router)
 app.include_router(sync.router)
 app.include_router(admin.router)
 app.include_router(telemetry.router)
+app.include_router(ai.router)
 
 
 @app.on_event("startup")

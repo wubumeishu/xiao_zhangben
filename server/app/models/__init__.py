@@ -6,9 +6,11 @@ from app.models.transaction import Transaction
 from app.models.budget import Budget
 from app.models.account_type import AccountType
 from app.models.client_device import ClientDevice
+from app.models.ai_analysis_cache import AIAnalysisCache
 
 __all__ = [
     "User", "Ledger", "LedgerMember",
     "Account", "Category", "Transaction", "Budget", "AccountType",
     "ClientDevice",
+    "AIAnalysisCache",
 ]

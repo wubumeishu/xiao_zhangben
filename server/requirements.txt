@@ -10,3 +10,6 @@ bcrypt>=4.0
 python-multipart>=0.0.6
 pytest>=8.0
 pytest-asyncio>=0.23
+# Phase 6C-1 AI / ASR
+numpy>=1.26
+# sherpa-onnx 可选：ASR_PROVIDER=local_sensevoice 时需要（通过 pip install sherpa-onnx 安装，缺失时不阻断服务启动）
