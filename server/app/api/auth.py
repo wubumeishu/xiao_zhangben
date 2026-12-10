@@ -34,6 +34,7 @@ def user_to_out(u: User) -> UserOut:
         last_login_at=u.last_login_at, created_at=u.created_at,
         nickname=u.nickname, avatar_url=u.avatar_url,
         wechat_bound=bool(u.wechat_openid),
+        theme=getattr(u, "theme", None),
     )
 
 

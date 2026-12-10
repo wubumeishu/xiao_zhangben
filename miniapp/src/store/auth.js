@@ -5,6 +5,7 @@
 import { defineStore } from 'pinia'
 import { readAuthState, writeAuthState, clearAuthState, setAccessToken } from '../api/request.js'
 import * as authApi from '../api/auth.js'
+import { useThemeStore } from './theme.js'
 
 const PERSIST_KEY = 'xzb_auth'
 
@@ -54,6 +55,30 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
+    /**
+     * Phase 6D：主题外观云端同步。
+     * 调用方：theme.vue（切换主题后）+ wechatBind / wechatBindExisting / refreshAccessToken
+     * 成功更新 user.theme 后，调用 _syncThemeFromUser 对齐本地主题。
+     * 失败静默，不影响主流程。
+     */
+    async _pushThemeToCloud(themeId) {
+      if (!this.isLoggedIn || !this.user) return
+      if (!themeId || (themeId !== this.user.theme)) {
+        // 已是最新或非法值，跳过
+        if (themeId && themeId === this.user.theme) return
+      }
+      try {
+        const res = await authApi.updateProfile({ theme: themeId })
+        if (res && res.ok && res.data && res.data.theme) {
+          this.user = Object.assign({}, this.user, res.data)
+          this._persist()
+          this._syncThemeFromUser()
+        }
+      } catch (e) {
+        // 静默：云同步失败不影响本地
+      }
+    },
+
     _applyLoginResult(data) {
       if (!data || !data.access_token || !data.refresh_token || !data.user) {
         throw new Error('登录响应缺少必要字段')
@@ -63,7 +88,29 @@ export const useAuthStore = defineStore('auth', {
       this.refreshToken = data.refresh_token
       this.isLoggedIn = true
       this._persist()
+      // Phase 6D：登录成功 / me 刷新后，若云端返回有效 theme 且与本地不一致，自动同步应用
+      this._syncThemeFromUser()
       return this.user
+    },
+
+    /**
+     * Phase 6D：从 user.theme 拉取云端主题并应用本地（若有效且与本地不一致）。
+     * 仅在登录态生效；非法 theme 值由 theme store 自动回退默认，不破坏本地。
+     */
+    _syncThemeFromUser() {
+      if (!this.isLoggedIn || !this.user || !this.user.theme) return
+      try {
+        const remote = String(this.user.theme)
+        if (remote === 'pure-white' || remote === 'minimalist') {
+          const themeStore = useThemeStore()
+          if (remote !== themeStore.themeId) {
+            themeStore.setTheme(remote)
+            themeStore.applyNativeNavBar()
+          }
+        }
+      } catch (e) {
+        // 静默：主题同步失败不影响登录流程
+      }
     },
 
     /**

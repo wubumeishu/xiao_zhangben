@@ -45,6 +45,8 @@ class User(Base):
     wechat_unionid: Mapped[str | None] = mapped_column(String(128), nullable=True)
     nickname: Mapped[str | None] = mapped_column(String(128), nullable=True)
     avatar_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # Phase 6D：主题外观偏好（云端同步；白名单 'pure-white' / 'minimalist'，默认 NULL）
+    theme: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[int] = mapped_column(nullable=False, default=_now_ms)
     updated_at: Mapped[int] = mapped_column(nullable=False, default=_now_ms)
 
@@ -52,6 +54,14 @@ class User(Base):
     def _validate_role(self, key, value):
         if value not in ("user", "admin"):
             raise ValueError(f"role 必须是 'user' 或 'admin'，收到 {value!r}")
+        return value
+
+    @validates("theme")
+    def _validate_theme(self, key, value):
+        if value is None:
+            return None
+        if value not in ("pure-white", "minimalist"):
+            raise ValueError(f"theme 必须是 'pure-white' / 'minimalist' / None，收到 {value!r}")
         return value
 
     def _sync_is_admin(self):

@@ -101,30 +101,14 @@
         </view>
         <text class="mine-card-arrow">›</text>
       </view>
-      <!-- Phase 6A：主题外观切换（可扩展注册表，新增主题自动列出） -->
-      <view class="theme-section">
-        <view class="theme-section-head">
-          <text class="theme-section-title">主题外观</text>
-          <text class="theme-section-hint">后续新增功能与页面将自动适配所选主题</text>
+      <!-- Phase 6D：主题外观（独立分包页 + 云端同步；未登录态本地保存） -->
+      <view class="mine-card" @click="openThemePage">
+        <view class="mine-card-icon"><text>🎨</text></view>
+        <view class="mine-card-info">
+          <text class="mine-card-label">主题外观</text>
+          <text class="mine-card-value">纯白大圆角 / 简约（多端云同步）</text>
         </view>
-        <view class="theme-cards">
-          <view
-            v-for="t in themeStore.themes"
-            :key="t.id"
-            class="theme-card"
-            :class="{ 'is-active': themeStore.themeId === t.id }"
-            @click="pickTheme(t.id)"
-          >
-            <view class="theme-preview">
-              <view v-for="(c, ci) in t.previewColors" :key="ci" class="theme-swatch" :style="{ background: c }"></view>
-            </view>
-            <view class="theme-meta">
-              <text class="theme-name">{{ t.name }}</text>
-              <text class="theme-desc">{{ t.desc }}</text>
-            </view>
-            <view v-if="themeStore.themeId === t.id" class="theme-check"><text>✓</text></view>
-          </view>
-        </view>
+        <text class="mine-card-arrow">›</text>
       </view>
     </view>
 
@@ -188,7 +172,11 @@ export default {
     function openXlsxTool() {
       uni.navigateTo({ url: '/pages-tools/xlsx-import' })
     }
+    function openThemePage() {
+      uni.navigateTo({ url: '/pages-tools/theme' })
+    }
     function pickTheme(id) {
+      // 保留以兼容历史调用；新逻辑走独立分包页 /pages-tools/theme
       themeStore.setTheme(id)
       themeStore.applyNativeNavBar()
     }
@@ -198,7 +186,7 @@ export default {
       if (auth.isLoggedIn) scheduleSync(auth, store, userIdNow(), true)
     })
     return {
-      ledgerName, openXlsxTool, auth, confirmLogout, avatarText,
+      ledgerName, openXlsxTool, openThemePage, auth, confirmLogout, avatarText,
       syncing, conflictCount, manualSyncNow, themeStore, pickTheme,
     }
   },

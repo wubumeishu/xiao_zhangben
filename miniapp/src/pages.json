@@ -41,6 +41,14 @@
             "navigationBarTitleText": "账单导入",
             "navigationBarBackgroundColor": "#FFFFFF"
           }
+        },
+        {
+          "path": "theme",
+          "style": {
+            "navigationStyle": "default",
+            "navigationBarTitleText": "主题外观",
+            "navigationBarBackgroundColor": "#FFFFFF"
+          }
         }
       ]
     }

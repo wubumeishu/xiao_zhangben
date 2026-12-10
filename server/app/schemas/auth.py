@@ -39,6 +39,8 @@ class UserOut(BaseModel):
     nickname: Optional[str] = None
     avatar_url: Optional[str] = None
     wechat_bound: bool = False
+    # Phase 6D：主题外观偏好（白名单 pure-white / minimalist；NULL 表示未设置）
+    theme: Optional[str] = None
 
 
 class TokenOut(BaseModel):
@@ -84,6 +86,8 @@ class AvatarUploadOut(BaseModel):
 class ProfileUpdateRequest(BaseModel):
     nickname: Optional[str] = None
     avatar_url: Optional[str] = None
+    # Phase 6D：主题外观偏好（白名单 pure-white / minimalist；None 表示不改）
+    theme: Optional[str] = None
 
     @field_validator("nickname")
     @classmethod
@@ -94,5 +98,14 @@ class ProfileUpdateRequest(BaseModel):
                 raise ValueError("昵称不能为空")
             if len(v) > 30:
                 raise ValueError("昵称最多 30 字")
+        return v
+
+    @field_validator("theme")
+    @classmethod
+    def theme_whitelist(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        if v not in ("pure-white", "minimalist"):
+            raise ValueError("theme 仅支持 pure-white / minimalist")
         return v
 

@@ -503,7 +503,7 @@ export default {
               uni.showToast({ title: '未识别到语音内容', icon: 'none' })
               return
             }
-            // 展示用户语音气泡并发送
+            // 分步回显：先清晰展示识别出的文本（用户气泡），再触发记账解析
             messages.value.push({
               id: newId(),
               role: 'user',
@@ -511,9 +511,25 @@ export default {
               voiceText: true,
               voiceDuration: rec.duration,
             })
-            sendText(transcribed)
+            // 滚动到底部，确保用户看到识别结果
+            scrollToBottom()
+            // 再发送解析（若解析失败，弹窗展示具体中文错误）
+            try {
+              await sendText(transcribed)
+            } catch (e) {
+              uni.showModal({
+                title: '记账解析失败',
+                content: e.message || '未知错误',
+                showCancel: false,
+              })
+            }
           } else {
-            uni.showToast({ title: uploadRes.error || '语音识别失败', icon: 'none' })
+            // 后端返回具体错误（含中文提示），直接弹窗
+            uni.showModal({
+              title: '语音识别失败',
+              content: uploadRes.error || '未知错误',
+              showCancel: false,
+            })
           }
         },
       })

@@ -145,7 +145,7 @@ export function resolveAvatarUrl(avatarUrl) {
 
 /**
  * 更新用户资料（需 Bearer）
- * @param {Object} payload { nickname?, avatar_url? }
+ * @param {Object} payload { nickname?, avatar_url?, theme? }
  */
 export function updateProfile(payload) {
   return request({

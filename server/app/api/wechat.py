@@ -67,6 +67,7 @@ def _user_to_out(u: User) -> UserOut:
         last_login_at=u.last_login_at, created_at=u.created_at,
         nickname=u.nickname, avatar_url=u.avatar_url,
         wechat_bound=bool(u.wechat_openid),
+        theme=getattr(u, "theme", None),
     )
 
 
@@ -462,7 +463,8 @@ def update_profile(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """更新 nickname（1-30 字，去首尾空格）及可选 avatar_url（站内或置空）。"""
+    """更新 nickname（1-30 字，去首尾空格）、可选 avatar_url（站内或置空）、
+    可选 theme（Phase 6D，白名单 pure-white / minimalist）。"""
     changed = False
 
     if body.nickname is not None:
@@ -482,6 +484,14 @@ def update_profile(
                 raise HTTPException(400, "avatar_url 仅允许站内 /api/auth/avatars/... 路径或置空")
         if body.avatar_url != user.avatar_url:
             user.avatar_url = body.avatar_url or None
+            changed = True
+
+    # Phase 6D：主题外观（白名单 pure-white / minimalist；None 不改）
+    if body.theme is not None:
+        if body.theme not in ("pure-white", "minimalist"):
+            raise HTTPException(400, "theme 仅支持 pure-white / minimalist")
+        if user.theme != body.theme:
+            user.theme = body.theme
             changed = True
 
     if changed:

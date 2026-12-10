@@ -38,17 +38,34 @@
       </view>
     </view>
 
-    <!-- 分类支出占比（ECharts 环形图：中心总额 + 悬浮占比 + >6 项归并「其他」） -->
+    <!-- 分类支出占比（ECharts 环形图：左侧 40% 环形 + 右侧 60% 图例；>6 项尾部归并「其他」） -->
     <view class="chart-card">
       <text class="chart-title">本月分类支出占比</text>
-      <EChartBox v-if="donutOption" :option="donutOption" :theme-tokens="themeStore.chartTokens" height="240px" />
-      <view v-else class="donut-empty"><text>暂无支出数据</text></view>
+      <view v-if="donutOption" class="donut-flex">
+        <view class="donut-left">
+          <EChartBox :option="donutOption" :theme-tokens="themeStore.chartTokens" height="180px" />
+        </view>
+        <view class="donut-right">
+          <view
+            v-for="(s, si) in donutSegments"
+            :key="si"
+            class="donut-row"
+            :class="{ 'is-last': si === donutSegments.length - 1 }"
+          >
+            <view class="donut-dot" :style="{ background: s.color }"></view>
+            <text class="donut-name">{{ s.name }}</text>
+            <text class="donut-pct">{{ s.pct }}%</text>
+            <text class="donut-amt">¥{{ Number(s.total).toFixed(2) }}</text>
+          </view>
+        </view>
+      </view>
+      <view v-else class="donut-empty-card"><text>本月暂无支出数据</text></view>
     </view>
 
-    <!-- 本月每日收支趋势（ECharts：支出红柱 + 收入绿柱 + 结余折线，月内 1~31 日刻度） -->
+    <!-- 本月每日收支趋势（ECharts：支出红柱 + 收入绿柱 + 结余折线，月内 1~31 日刻度；收窄 left 偏移视觉居中） -->
     <view class="chart-card">
       <text class="chart-title">本月每日收支趋势</text>
-      <EChartBox v-if="trendOption" :option="trendOption" :theme-tokens="themeStore.chartTokens" height="260px" />
+      <EChartBox v-if="trendOption" :option="trendOption" :theme-tokens="themeStore.chartTokens" height="240px" />
       <view v-else class="bar-empty"><text>本月暂无流水</text></view>
     </view>
 
@@ -227,7 +244,8 @@ export default {
       return (v / max) * 70
     }
 
-    // ECharts：分类占比环形图（中心显示总支出，>6 项尾部归并为「其他」）
+    // ECharts：分类占比环形图（缩小环形 + 中心总额；>6 项尾部归并为「其他」；
+    // 图例关闭（右侧自定义列表承担），网格收窄对称）
     const donutOption = computed(() => {
       const segs = donutSegments.value
       if (!segs.length) return null
@@ -241,12 +259,12 @@ export default {
       return {
         color: [tk.value.expenseColor, '#F59E0B', tk.value.balanceColor, tk.value.incomeColor, '#8B5CF6', '#EC4899', '#9CA3AF'],
         tooltip: { trigger: 'item', formatter: (p) => p.name + '：¥' + (Number(p.value) || 0).toFixed(2) + '（' + p.percent + '%）' },
-        legend: { bottom: 0, left: 'center', textStyle: { fontSize: 11, color: tk.value.axisTextColor } },
+        legend: { show: false },
         series: [
           {
             type: 'pie',
-            radius: ['46%', '72%'],
-            center: ['50%', '48%'],
+            radius: ['48%', '78%'],
+            center: ['50%', '50%'],
             avoidLabelOverlap: false,
             label: { show: false },
             labelLine: { show: false },
@@ -256,11 +274,11 @@ export default {
         graphic: {
           type: 'text',
           left: 'center',
-          top: '34%',
+          top: 'center',
           style: {
             text: '¥' + totalExp.toFixed(2),
             fill: tk.value.tooltipText,
-            fontSize: 15,
+            fontSize: 14,
             fontWeight: 700,
             textAlign: 'center',
           },
@@ -287,7 +305,7 @@ export default {
           },
         },
         legend: { data: ['支出', '收入', '结余'], top: 0, textStyle: { fontSize: 11, color: tk.value.axisTextColor } },
-        grid: { left: 42, right: 14, top: 30, bottom: 26 },
+        grid: { left: 10, right: 10, top: 26, bottom: 22, containLabel: true },
         xAxis: {
           type: 'category',
           data: days,
@@ -539,23 +557,68 @@ export default {
 }
 .chart-title { font-size: 13px; font-weight: 700; color: var(--xzb-text-primary); margin-bottom: 10px; display: block; }
 
-/* 环形图 */
-.chart-body { display: flex; gap: 14px; }
-.donut-wrap { flex-shrink: 0; }
-.donut-svg { width: 120px; height: 120px; }
-.donut-center-label { font-size: 11px; fill: #9CA3AF; }
-.donut-center-value { font-size: 14px; font-weight: 700; fill: #111827; font-variant-numeric: tabular-nums; }
-.donut-empty {
-  width: 120px; height: 120px;
-  display: flex; align-items: center; justify-content: center;
-  color: #D1D5DB; font-size: 12px;
+/* 环形图：横向左右布局（左 40% 环形 + 右 60% 图例），明显压缩卡片高度 */
+.donut-flex {
+  display: flex;
+  gap: 10px;
+  align-items: center;
 }
-.donut-legend { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-.legend-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
-.legend-name { color: #374151; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.legend-pct { color: #9CA3AF; width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
-.legend-amt { color: #111827; font-weight: 600; width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.donut-left {
+  width: 40%;
+  flex-shrink: 0;
+}
+.donut-right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.donut-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--xzb-bg-subtle);
+}
+/* 显式去底线（禁 :last-child） */
+.donut-row.is-last { border-bottom: none; }
+.donut-dot {
+  width: 8px; height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.donut-name {
+  font-size: 12px;
+  color: var(--xzb-text-primary);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.donut-pct {
+  font-size: 11px;
+  color: var(--xzb-text-muted);
+  font-variant-numeric: tabular-nums;
+  width: 30px;
+  text-align: right;
+}
+.donut-amt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--xzb-text-primary);
+  font-variant-numeric: tabular-nums;
+  width: 60px;
+  text-align: right;
+}
+/* 环形图空状态（整卡占位，避免空白画布） */
+.donut-empty-card {
+  text-align: center;
+  padding: 32px 0;
+  color: var(--xzb-text-muted);
+  font-size: 13px;
+}
 
 /* 柱状图 */
 .bar-wrap { }

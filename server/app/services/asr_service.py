@@ -104,21 +104,21 @@ class ASRService:
                 logger.warning("[ASR] manifest 校验异常: %s", e)
                 raise HTTPException(503, f"模型校验异常: {e}")
 
-        # 加载 SenseVoice 模型（使用专用 OfflineSenseVoiceModelConfig）
-        # 限制推理线程数 num_threads
-        feat_config = sherpa_onnx.FeatureExtractorConfig(sample_rate=16000, feature_dim=80)
-        recognizer_config = sherpa_onnx.OfflineRecognizerConfig(
-            feat_config=feat_config,
-            sense_voice_config=sherpa_onnx.OfflineSenseVoiceModelConfig(
-                model=str(model_path),
-                tokens=str(tokens_path),
-                use_itn=True,
-                language="auto",
-            ),
+        # 加载 SenseVoice 模型（专用 OfflineRecognizer.from_sense_voice 工厂方法，sherpa-onnx>=2.0.4）
+        # 工厂参数名：sample_rate（与 FeatureExtractorConfig.sampling_rate 不同；官方 2.x API 约定）
+        # 必须走 from_sense_voice，不得再使用 1.x 旧 API（OfflineRecognizerConfig.sense_voice_config /
+        # FeatureExtractorConfig(sampling_rate) 直接构造），否则抛 TypeError。
+        recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
+            model=str(model_path),
+            tokens=str(tokens_path),
             num_threads=settings.ASR_NUM_THREADS,
+            sample_rate=16000,
+            feature_dim=80,
+            use_itn=True,
+            language="auto",
             debug=False,
         )
-        self._model = sherpa_onnx.OfflineRecognizer(recognizer_config)
+        self._model = recognizer
         self._model_loaded_at = time.monotonic()
         logger.info("[ASR] SenseVoice 模型已加载（线程数=%d）", settings.ASR_NUM_THREADS)
 

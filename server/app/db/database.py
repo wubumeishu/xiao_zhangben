@@ -54,6 +54,8 @@ _USER_MIGRATIONS = [
     ("wechat_unionid", "ALTER TABLE users ADD COLUMN wechat_unionid TEXT"),
     ("nickname", "ALTER TABLE users ADD COLUMN nickname TEXT"),
     ("avatar_url", "ALTER TABLE users ADD COLUMN avatar_url TEXT"),
+    # Phase 6D：主题外观偏好（可空，白名单 pure-white / minimalist，应用层校验）
+    ("theme", "ALTER TABLE users ADD COLUMN theme VARCHAR(32)"),
 ]
 
 # Phase 6B：部分唯一索引（仅在 wechat_openid IS NOT NULL 的行上建 UNIQUE）

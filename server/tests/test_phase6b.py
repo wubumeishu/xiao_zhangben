@@ -523,6 +523,53 @@ class TestProfile:
         assert res.json()["nickname"] == "小测试"
 
     @pytest.mark.anyio
+    async def test_update_theme_pure_white(self, client):
+        """Phase 6D：更新主题外观为 pure-white（合法白名单值）。"""
+        token = await _register_user(client, "profile_theme_pure")
+        res = await client.put(
+            "/api/auth/profile",
+            json={"theme": "pure-white"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200, res.text
+        assert res.json()["theme"] == "pure-white"
+
+    @pytest.mark.anyio
+    async def test_update_theme_minimalist(self, client):
+        """Phase 6D：更新主题外观为 minimalist（合法白名单值）。"""
+        token = await _register_user(client, "profile_theme_min")
+        res = await client.put(
+            "/api/auth/profile",
+            json={"theme": "minimalist"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200, res.text
+        assert res.json()["theme"] == "minimalist"
+
+    @pytest.mark.anyio
+    async def test_update_theme_invalid_rejected(self, client):
+        """Phase 6D：非法 theme 值（如 'dark'）被 422 拒绝（白名单校验）。"""
+        token = await _register_user(client, "profile_theme_bad")
+        res = await client.put(
+            "/api/auth/profile",
+            json={"theme": "dark"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 422, f"期望 422（非法 theme），实际 {res.status_code}: {res.text}"
+
+    @pytest.mark.anyio
+    async def test_me_returns_theme_field(self, client):
+        """Phase 6D：/me 返回体含 theme 字段（未设置时默认 None）。"""
+        token = await _register_user(client, "me_theme_user")
+        res = await client.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200, res.text
+        assert "theme" in res.json()
+        assert res.json()["theme"] is None  # 未设置 → NULL
+
+    @pytest.mark.anyio
     async def test_nickname_too_long(self, client):
         token = await _register_user(client, "profile_long")
         res = await client.put(

@@ -757,6 +757,112 @@ class TestTranscribe:
 
 
 # ═══════════════════════════════════════════════════════════════════════════
+# 6b. ASR SenseVoice 参数校验（防 sample_rate 错字 + 工厂方法回归）
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestASRSenseVoiceParams:
+    """回归测试：asr_service._load_model 的 sherpa_onnx 构造参数 100% 兼容 sherpa-onnx>=2.0.4。
+
+    - 必须使用 sampling_rate（不是 sample_rate），否则 FeatureExtractorConfig 抛
+      "TypeError: __init__(): incompatible constructor arguments"
+    - 必须使用 OfflineRecognizer.from_sense_voice 工厂（OfflineRecognizerConfig.sense_voice_config
+      是 1.x 旧 API，2.x 已废弃且不接受 sense_voice_config kwarg）
+    """
+
+    @pytest.mark.anyio
+    async def test_feature_extractor_uses_sampling_rate(self, asr_local_configured, _test_db):
+        """sherpa_onnx 2.x 中 FeatureExtractorConfig 正确参数名是 sampling_rate（不是 sample_rate）。
+
+        注意：asr_service 实际不再直接调用 FeatureExtractorConfig（走 from_sense_voice 工厂），
+        此测试仅作环境兼容性 sanity check，若 sherpa-onnx 未安装则 skip。
+        """
+        try:
+            import sherpa_onnx
+        except ImportError:
+            pytest.skip("sherpa-onnx 未安装，跳过")
+
+        # 正确写法：sampling_rate=16000, feature_dim=80
+        feat = sherpa_onnx.FeatureExtractorConfig(sampling_rate=16000, feature_dim=80)
+        assert feat.sampling_rate == 16000
+        assert feat.feature_dim == 80
+
+    @pytest.mark.anyio
+    async def test_offline_recognizer_uses_from_sense_voice(self, asr_local_configured, _test_db, monkeypatch):
+        """asr_service._load_model 必须调用 OfflineRecognizer.from_sense_voice（2.x API）。
+
+        用假 model / tokens 路径拦截 from_sense_voice，避免真实 ONNX 加载。
+        用独立的 ASRService 实例（非全局单例），避免污染跨测试状态。
+        """
+        try:
+            import sherpa_onnx
+        except ImportError:
+            pytest.skip("sherpa-onnx 未安装，跳过")
+
+        # 拦截 from_sense_voice，记录调用参数
+        captured = {}
+
+        def fake_from_sense_voice(model, tokens, num_threads=1, sample_rate=16000,
+                                  feature_dim=80, use_itn=False, language="", debug=False, **kw):
+            captured["model"] = model
+            captured["tokens"] = tokens
+            captured["num_threads"] = num_threads
+            captured["sample_rate"] = sample_rate
+            captured["feature_dim"] = feature_dim
+            captured["use_itn"] = use_itn
+            captured["language"] = language
+            captured["debug"] = debug
+            return MagicMock()
+
+        monkeypatch.setattr(sherpa_onnx.OfflineRecognizer, "from_sense_voice", fake_from_sense_voice)
+
+        # 准备临时 model / tokens 文件（让 _load_model 通过文件存在性检查；假路径不会真加载）
+        import tempfile
+        tmpdir = tempfile.mkdtemp()
+        model_path = Path(tmpdir) / "model.int8.onnx"
+        tokens_path = Path(tmpdir) / "tokens.txt"
+        model_path.write_bytes(b"")  # 0 字节假文件，仅通过 exists() 检查
+        tokens_path.write_text("")
+
+        with patch.object(settings, "ASR_MODEL_DIR", tmpdir):
+            from app.services.asr_service import ASRService
+            svc = ASRService()  # 独立实例，避免污染全局单例
+            svc._model = None
+            await svc._load_model()
+
+        assert "model" in captured and "tokens" in captured
+        assert captured["sample_rate"] == 16000
+        assert captured["feature_dim"] == 80
+        assert captured["use_itn"] is True
+        assert captured["language"] == "auto"
+        assert captured["debug"] is False
+        svc._model = None  # 清理，避免影响后续测试
+
+    @pytest.mark.anyio
+    async def test_load_model_source_code_uses_correct_params(self):
+        """源码层扫描：_load_model 不得使用 1.x 旧 API（FeatureExtractorConfig(sampling_rate) 误写），
+        且必须使用 2.x 的 from_sense_voice 工厂。"""
+        asr_src = Path(__file__).parent.parent / "app" / "services" / "asr_service.py"
+        code = asr_src.read_text(encoding="utf-8")
+        # 1.x 旧 API 错字：FeatureExtractorConfig(sample_rate=...) —— 必须不存在
+        # （2.x 工厂 from_sense_voice 内部参数名才是 sample_rate，与 FeatureExtractorConfig 无关）
+        import re
+        assert not re.search(r"FeatureExtractorConfig\([^)]*sample_rate\s*=", code), \
+            "禁止使用 1.x 旧 API FeatureExtractorConfig(sample_rate=...)（2.x 工厂方法参数名才是 sample_rate）"
+        # 必须使用 from_sense_voice 工厂（2.x API）
+        assert "from_sense_voice" in code, "必须使用 OfflineRecognizer.from_sense_voice 工厂（2.x API）"
+        # 不得再使用 1.x 旧 API OfflineRecognizerConfig.sense_voice_config 传参
+        assert "sense_voice_config=" not in code, "禁止使用 1.x 旧 API OfflineRecognizerConfig.sense_voice_config"
+        # 不得再使用 1.x 旧 API 的 FeatureExtractorConfig( 构造（注释里允许提及，但代码里不得作为调用）
+        # 用正则排除注释行（# 开头）
+        code_no_comments = "\n".join(
+            line for line in code.splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        assert "FeatureExtractorConfig(" not in code_no_comments, \
+            "禁止使用 1.x 旧 API FeatureExtractorConfig(...) 构造（2.x 走 from_sense_voice 工厂）"
+
+
+# ═══════════════════════════════════════════════════════════════════════════
 # 7. 越权访问测试
 # ═══════════════════════════════════════════════════════════════════════════
 

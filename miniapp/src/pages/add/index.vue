@@ -476,7 +476,12 @@ export default {
           const uploadRes = await transcribeAudio(rec.tempFilePath)
           uni.hideLoading()
           if (!uploadRes.ok) {
-            uni.showToast({ title: uploadRes.error || '语音识别失败', icon: 'none' })
+            // 后端返回具体错误（含中文提示），直接弹窗
+            uni.showModal({
+              title: '语音识别失败',
+              content: uploadRes.error || '未知错误',
+              showCancel: false,
+            })
             return
           }
           const text = (uploadRes.data && uploadRes.data.text) || ''
@@ -484,31 +489,46 @@ export default {
             uni.showToast({ title: '未识别到语音内容', icon: 'none' })
             return
           }
-          // 调用 parseRecord 智能填充
-          uni.showLoading({ title: '正在解析...' })
-          const ledgerId = store.activeLedgerId
-          const cats = store.activeCategories.map((c) => ({ id: c.id, name: c.name, type: c.type, icon: c.icon, color: c.color }))
-          const accts = store.activeAccounts.map((a) => ({ id: a.id, name: a.name, type: a.type }))
-          const parseRes = await parseRecord({
-            ledger_id: ledgerId,
-            text,
-            categories: cats,
-            accounts: accts,
-          })
-          uni.hideLoading()
-          if (!parseRes.ok) {
-            uni.showToast({ title: parseRes.error || '解析失败，请重试', icon: 'none' })
-            return
+          // 分步回显：先清晰展示识别出的文本提示，再触发解析填充
+          uni.showToast({ title: '已识别：「' + text + '」', icon: 'none', duration: 2000 })
+          await new Promise(r => setTimeout(r, 300))
+          // 调用 parseRecord 智能填充（若解析失败，弹窗展示具体中文错误）
+          try {
+            uni.showLoading({ title: '正在解析...' })
+            const ledgerId = store.activeLedgerId
+            const cats = store.activeCategories.map((c) => ({ id: c.id, name: c.name, type: c.type, icon: c.icon, color: c.color }))
+            const accts = store.activeAccounts.map((a) => ({ id: a.id, name: a.name, type: a.type }))
+            const parseRes = await parseRecord({
+              ledger_id: ledgerId,
+              text,
+              categories: cats,
+              accounts: accts,
+            })
+            uni.hideLoading()
+            if (!parseRes.ok) {
+              uni.showModal({
+                title: '记账解析失败',
+                content: parseRes.error || '未知错误',
+                showCancel: false,
+              })
+              return
+            }
+            const draft = parseRes.data || {}
+            // 回填表单
+            form.value.type = draft.type === 'income' ? 'income' : draft.type === 'transfer' ? 'transfer' : 'expense'
+            amountRaw.value = String(draft.amount || '0')
+            if (draft.category_id) form.value.categoryId = draft.category_id
+            if (draft.account_id) form.value.accountId = draft.account_id
+            if (draft.date) form.value.date = String(draft.date).slice(0, 10)
+            if (draft.note) form.value.note = draft.note
+            uni.showToast({ title: '已智能填充，请核对后保存', icon: 'success' })
+          } catch (e) {
+            uni.showModal({
+              title: '记账解析失败',
+              content: e.message || '未知错误',
+              showCancel: false,
+            })
           }
-          const draft = parseRes.data || {}
-          // 回填表单
-          form.value.type = draft.type === 'income' ? 'income' : draft.type === 'transfer' ? 'transfer' : 'expense'
-          amountRaw.value = String(draft.amount || '0')
-          if (draft.category_id) form.value.categoryId = draft.category_id
-          if (draft.account_id) form.value.accountId = draft.account_id
-          if (draft.date) form.value.date = String(draft.date).slice(0, 10)
-          if (draft.note) form.value.note = draft.note
-          uni.showToast({ title: '已智能填充，请核对后保存', icon: 'success' })
         },
       })
       if (result === 'started') {
