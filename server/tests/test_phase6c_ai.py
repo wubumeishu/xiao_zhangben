@@ -82,7 +82,7 @@ def _test_db(monkeypatch):
 @pytest.fixture
 async def client():
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
+    async with AsyncClient(transport=transport, base_url="http://test", trust_env=False) as c:
         yield c
 
 
