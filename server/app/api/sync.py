@@ -143,6 +143,23 @@ def _ensure_ledger_member(db: Session, ledger_id: str, user_id: str) -> None:
         db.add(LedgerMember(ledger_id=ledger_id, user_id=user_id, role="owner"))
 
 
+def _authorize_existing_ledger(db: Session, ledger_id: str, user_id: str) -> None:
+    """对已存在的账本做归属校验（防止通过推送记录抢占/写入他人账本）。
+
+    - 账本已有成员且当前用户不在其中 -> 403
+    - 账本没有任何成员（早期遗留孤儿账本）-> 幂等补 owner 放行
+    """
+    member_ids = {
+        row[0]
+        for row in db.query(LedgerMember.user_id)
+        .filter(LedgerMember.ledger_id == ledger_id)
+        .all()
+    }
+    if member_ids and user_id not in member_ids:
+        raise HTTPException(403, f"无权操作账本 {ledger_id}（不在 ledger_members 中）")
+    _ensure_ledger_member(db, ledger_id, user_id)
+
+
 def _record_snapshot(model: Any) -> dict[str, Any]:
     """云端记录的完整快照（含同步元字段），用于冲突返回。"""
     return {
@@ -252,8 +269,8 @@ def _process_record(
 
     # 云端已存在
     if table == "ledgers":
-        # 该账本云端已存在但用户可能缺 ledger_members 记录（早期 500 / 孤儿）：补 owner（幂等）
-        _ensure_ledger_member(db, record.id, user.id)
+        # 归属校验：已存在的账本仅成员本人可写；遗留孤儿账本（无任何成员）幂等补 owner
+        _authorize_existing_ledger(db, record.id, user.id)
 
     # ── 幂等免冲突保护：删账本会级联推上千条软删除，绝大多数云端已是同状态 ──
     # 1) 两边均已软删除 -> 幂等成功，直接接受（对齐云端 version），不再制造冲突
@@ -321,16 +338,26 @@ def push(
     new_ledger_ids: set[str] = set()
     for rec in body.changes.get("ledgers", []):
         # 凡是本次批次里出现的账本（无论新建 base_version=0 还是更新），都视为用户自己的账本
+        if rec.id not in authorized:
+            existing_ledger = db.query(Ledger).filter(Ledger.id == rec.id).first()
+            if existing_ledger is not None:
+                # 已存在的账本：非成员直接 403，孤儿账本补 owner；不能仅凭出现在批次里就放行
+                _authorize_existing_ledger(db, rec.id, user.id)
         new_ledger_ids.add(rec.id)
     # 兜底：若批次里没有 ledgers 但带了 transactions/accounts 等（孤儿/补推场景），
-    # 对这些 ledger_id 幂等补 owner，避免 403 死锁
+    # 仅对「云端不存在 / 无成员孤儿 / 本人已授权」的账本幂等补 owner，避免 403 死锁；
+    # 已属于他人的账本一律 403，杜绝越权写入。
     for table in ("accounts", "categories", "transactions", "budgets", "account_types"):
         for rec in body.changes.get(table, []):
             lid = getattr(rec, "model_extra", None) or {}
             lid = lid.get("ledger_id")
             if lid is not None and lid not in authorized:
-                # 仅当该账本确实属于该用户时才补（防止越权）：这里用「用户能 push 到 = 视为其账本」
-                _ensure_ledger_member(db, lid, user.id)
+                existing_ledger = db.query(Ledger).filter(Ledger.id == lid).first()
+                if existing_ledger is not None:
+                    _authorize_existing_ledger(db, lid, user.id)
+                else:
+                    # 账本记录尚未上云（补推场景）：保留原行为，幂等补 owner
+                    _ensure_ledger_member(db, lid, user.id)
                 new_ledger_ids.add(lid)
 
     for table, records in body.changes.items():

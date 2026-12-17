@@ -1,0 +1,61 @@
+name: verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # 需要 backup-before-mp-weixin 标签用于零改动红线
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend deps
+        run: |
+          cd server
+          pip install -r requirements.txt
+          pip install pytest anyio
+      - name: Run pytest (all)
+        run: cd server && python -m pytest tests -q
+
+  miniapp:
+    name: Miniapp lint + build + size + zero-diff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: miniapp/pnpm-lock.yaml
+      - name: Install miniapp deps
+        run: cd miniapp && pnpm install --frozen-lockfile
+      - name: Lint
+        run: cd miniapp && pnpm lint
+      - name: Build mp-weixin
+        run: cd miniapp && pnpm build:mp-weixin
+      - name: Size red lines (main < 1800 KB, sub < 2048 KB)
+        run: |
+          cd miniapp/dist/build/mp-weixin
+          total=$(du -sb . | cut -f1)
+          sub=$(du -sb pages-tools 2>/dev/null | cut -f1 || echo 0)
+          main_kb=$(( (total - sub) / 1024 ))
+          sub_kb=$(( sub / 1024 ))
+          echo "main=${main_kb}KB sub=${sub_kb}KB"
+          test "$main_kb" -lt 1800 && test "$sub_kb" -lt 2048
+      - name: Zero-diff red line (client/ admin/ vs backup-before-mp-weixin)
+        run: |
+          test -z "$(git diff --stat backup-before-mp-weixin -- client/)"
+          test -z "$(git diff --stat backup-before-mp-weixin -- admin/)"

@@ -4,6 +4,32 @@
 
 ---
 
+## 2026-12-17 · 工程优化：同步越权修复 + 核心不变量测试 + 全量验收脚本 + CI + 部署恢复闭环 + README
+
+### 安全修复（server/）
+- **同步协议越权漏洞修复**（`server/app/api/sync.py`）：此前 `push` 批次里出现他人账本 id 会直接 `_ensure_ledger_member` 补 owner，攻击者可通过推送记录抢占/写入他人账本。现新增 `_authorize_existing_ledger`：已存在的账本仅成员本人可写，非成员 403；遗留孤儿账本（无任何成员）仍幂等补 owner 放行；账本未上云的补推场景保留原逻辑。
+- **`/api/health` 增加能力配置布尔值**（`server/app/api/health.py`）：返回 `wechat_configured` / `ai_configured`（不泄露密钥），部署后一眼确认 env 是否配齐。
+
+### 自动化测试（server/tests/）
+- 新增 `test_sync_core.py`（10 项）：推送新账本+子表全字段回读、`since` 增量过滤、未知表 400 / 未鉴权 401、**版本冲突拒绝写入且云端不被覆盖**（严禁 LWW）、业务字段一致的幂等重推对齐版本、双方软删除幂等接受且 pull 含软删除、**跨用户越权 403**（推交易/接管账本/推账户全拦）+ pull 不可见、孤儿账本可被首个写入者接管、单默认账本防线、health 配置 flags。
+- 全量后端测试：**59 passed**（`python -m pytest server/tests -q`）。
+
+### 全量验收脚本（根目录 verify.ps1）
+- 新增 `verify.ps1`：一条命令跑完后端 pytest → 小程序 lint（0 error）→ 小程序编译 → 主包 < 1800 KB / 分包 < 2048 KB → `client/` `admin/` 相对 `backup-before-mp-weixin` 零改动。实测通过：主包 **985.2 KB**，分包 **20.8 KB**，client/admin 0 行改动。
+
+### CI（.github/workflows/ci.yml）
+- 新增 GitHub Actions：push/PR 到 main 自动跑后端 pytest（Python 3.12）+ 小程序 lint/build + 体积红线 + 零改动红线。
+
+### 部署闭环（deploy/）
+- 新增 `restore_db.sh`：恢复前自动备份当前库（`pre_restore_<ts>.db.gz` 安全网），SQLite 在线 backup API 替换主库（WAL 安全），恢复后校验表数量 + `/api/health`。
+- `DEPLOY_BT.md` 更新：微信/AI/头像 env 追加说明、`/api/health` 配置确认、头像目录必须挂载卷、恢复演练步骤、上线验收清单补充。
+
+### 文档
+- 新增根目录 `README.md`：结构、铁律、本地开发、测试验收、生产部署与环境变量表、版本历史。
+
+> 改动范围：`server/`（sync.py、health.py、tests/）、根目录（verify.ps1、README.md、.github/）、`deploy/`；`client/` `admin/` 0 行改动（verify 红线复核通过）。
+
+---
 ## 2026-12-11 · Phase 6C-2b v1.4：P0 报错根治 + 5 屏大圆角轻量视觉精修
 
 对应 commit：（本条）
