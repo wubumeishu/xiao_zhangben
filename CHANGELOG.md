@@ -4,6 +4,19 @@
 
 ---
 
+## 2026-12-17 · 新增账本对账/体检接口（/api/audit）+ 7 项测试
+
+### 新接口（server/）
+- 新增 `server/app/api/audit.py`（只读审计，不写数据库）：
+  - `GET /api/audit/ledgers`：当前用户所有账本体检摘要（error/warning 计数、超支账本数）；
+  - `GET /api/audit/ledgers/{ledger_id}`：单账本详细体检——**余额铁律对账**（expected = 期初 + affects_account 变动和，expense/income/transfer/自转/软删/仅补录均正确计入）、**完整性 issues**（孤儿账户/分类/转账目标引用、非法类型/金额、transfer 缺目标、软删账本活跃子记录）、**预算超支检查**（分类预算 + 总预算，按 period_month 精确匹配不跨月）。
+- 权限隔离：仅返回当前用户 `ledger_members` 内的账本，跨用户 403、未鉴权 401。
+- 注册到 `main.py`；新增 `server/tests/test_audit.py` 7 项测试，全量后端 **66 passed**。
+
+> 改动范围：`server/`（新增 audit.py + test_audit.py、main.py 注册）；`client/` `admin/` 0 行改动。
+
+---
+
 ## 2026-12-17 · 同步触发真 bug 修复（emitDirty 不可达）+ lint 41 项清零
 
 ### 真 bug 修复（miniapp/）
