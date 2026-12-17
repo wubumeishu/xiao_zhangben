@@ -80,7 +80,6 @@ export function getReportAnalysis(payload) {
 export function buildClientSummary(ledgerStore, options) {
   const opts = options || {}
   const month = opts.month || monthKey(new Date().toISOString())
-  const today = dayKey(new Date().toISOString())
   const txs = (ledgerStore.activeTransactions || []).filter((t) => monthKey(t.occurred_at) === month)
 
   let totalIncome = 0
@@ -124,7 +123,6 @@ export function buildClientSummary(ledgerStore, options) {
 
   // 每日序列（当月 1~今天）
   const nowDate = new Date()
-  const daysInMonth = new Date(nowDate.getFullYear(), nowDate.getMonth() + 1, 0).getDate()
   const todayDay = nowDate.getDate()
   const dailySeries = []
   const dayMap = {}

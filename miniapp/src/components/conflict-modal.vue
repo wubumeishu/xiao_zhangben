@@ -28,7 +28,7 @@ PC 左右分栏「我的(本地) vs 云端」，手机上下堆叠；高亮差�
     </view>
 
     <view v-else class="cm-list">
-      <view v-for="(c, i) in visibleConflicts" :key="c.table + ':' + c.id" class="cm-conflict">
+      <view v-for="c in visibleConflicts" :key="c.table + ':' + c.id" class="cm-conflict">
         <view class="cm-conflict-head-row">
           <text class="cm-conflict-head">{{ subjectLabel(c) }}</text>
           <text class="cm-conflict-subid">{{ tableLabel(c.table) }} · {{ shortId(c.id) }}</text>
@@ -115,7 +115,7 @@ export default {
     }
     onMounted(reload)
 
-    const unsub = onSyncStateChange(() => {
+    onSyncStateChange(() => {
       // 冲突清单变化时刷新
       reload()
     })

@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-17 · 同步触发真 bug 修复（emitDirty 不可达）+ lint 41 项清零
+
+### 真 bug 修复（miniapp/）
+- **新增流水/账户/分类/账本/预算不触发同步**：`store/ledger.js` 中 `createLedger` / `createAccount` / `addCategory` / `createTransaction` / `createBudget` 的 `emitDirty()` 全部位于 `return` 之后（不可达代码），本地变更永远不会主动触发同步，只能等联网切换/定时等其他触发点。已把 `emitDirty()` 移到 `return` 前——新增记录立即进入同步队列（防抖上云）。
+
+### lint 41 项清零（0 errors / 0 warnings）
+- 清理 18 个文件 41 项告警：死代码、未使用导入/变量、重复键 `goBack`、未使用函数参数、模板 `v-for` 多余索引变量；`bill-import-modal` 解构改 `delete` 模式保持字段剔除语义。`pnpm lint` 现 0 warnings，verify 门禁相应加严。
+
+> 改动范围：仅 `miniapp/`（store、pages、components、utils、db、api、services）+ `CHANGELOG.md`、`verify.ps1`；`client/` `admin/` 0 行改动；后端 59 项测试全过；主包 985 KB < 1800 KB。
+
+---
+
 ## 2026-12-17 · 工程优化：同步越权修复 + 核心不变量测试 + 全量验收脚本 + CI + 部署恢复闭环 + README
 
 ### 安全修复（server/）

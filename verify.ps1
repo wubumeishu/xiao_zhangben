@@ -26,7 +26,7 @@ function Invoke-Step([string]$name, [string]$cmd) {
 # 1. backend pytest (all)
 Invoke-Step "backend pytest" "python -m pytest server/tests -q"
 
-# 2. miniapp lint (0 errors; existing warnings do not block)
+# 2. miniapp lint (0 errors, 0 warnings gate)
 Invoke-Step "miniapp lint" "cd /d miniapp && pnpm lint"
 
 # 3. miniapp weixin build

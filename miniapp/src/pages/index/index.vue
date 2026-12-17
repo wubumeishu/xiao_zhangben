@@ -246,7 +246,7 @@ import ConflictModal from '../../components/conflict-modal.vue'
 import MergeLedgerModal from '../../components/merge-ledger-modal.vue'
 import TransactionEditModal from '../../components/transaction-edit-modal.vue'
 import BillImportModal from '../../components/bill-import-modal.vue'
-import { readConflicts, runSync, resolveConflict, scheduleSync, onOnlineSync, onSyncStateChange, isSyncing as __isSyncingNow, lastSyncFailed, lastSyncFailReason, getPendingMerge } from '../../services/syncEngine.js'
+import { readConflicts, runSync, scheduleSync, onOnlineSync, onSyncStateChange, isSyncing as __isSyncingNow, lastSyncFailed, lastSyncFailReason, getPendingMerge } from '../../services/syncEngine.js'
 import { initTelemetry, pingOnAuthChange } from '../../services/telemetry.js'
 import { onLedgerDirty } from '../../store/ledger.js'
 import { getWindowWidth, getNavBarMetrics } from '../../utils/compat.js'
@@ -286,7 +286,6 @@ export default {
     const showAccountInfo = ref(false)
     const showConflictModal = ref(false)
     // Phase 6A：小程序禁用 import.meta（红线 3），改用 globalThis 注入的 dev 开关
-    const SYNC_DEBUG_UI = (typeof globalThis !== 'undefined' && globalThis.__XZB_DEBUG_REQUEST_URL__ === true)
     const showMergeModal = ref(false)
     const mergeInfo = ref({})
     const showBillImport = ref(false)
@@ -335,7 +334,6 @@ export default {
           }
         }
       }
-    let _unsubSync = null
     function onSyncStateChangeLocal(fn) {
       return onSyncStateChange(fn)
     }
@@ -395,7 +393,7 @@ export default {
       active.value = 'overview'
     }
 
-    function onLedgerSwitched(id) {
+    function onLedgerSwitched() {
       // 切换后全局数据自动刷新（computed 基于 store.activeLedgerId）
       showLedgerSheet.value = false
     }
@@ -439,7 +437,7 @@ export default {
     function openAddPage() {
       uni.navigateTo({ url: '/pages/add/index' })
     }
-    async function onConflictResolved(table, id) {
+    async function onConflictResolved() {
       // 由 ConflictModal 调 resolveConflict；这里刷新状态
       refreshSyncState()
     }
@@ -465,7 +463,7 @@ export default {
 
 
     // ---- 同步引擎接线（所有声明之后）----
-    _unsubSync = onSyncStateChangeLocal(() => refreshSyncState())
+    onSyncStateChangeLocal(() => refreshSyncState())
     onLedgerDirty(() => {
       const uid = currentUserId()
       if (uid && auth.isLoggedIn) scheduleSync(auth, store, uid)

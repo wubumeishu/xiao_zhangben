@@ -10,7 +10,7 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onBeforeUnmount, watch, getCurrentInstance, nextTick } from 'vue'
+import { computed, onMounted, onBeforeUnmount, watch, getCurrentInstance, nextTick } from 'vue'
 import * as echarts from 'echarts/core'
 import { PieChart, BarChart, LineChart } from 'echarts/charts'
 import {

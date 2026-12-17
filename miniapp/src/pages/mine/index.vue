@@ -140,7 +140,6 @@ export default {
       syncing.value = auth.isLoggedIn ? (function(){ try { return __isSyncNow() } catch(e){ return false } })() : false
       conflictCount.value = uid ? readConflicts(uid).length : 0
     }
-    let _unsub = null
     function manualSyncNow() {
       const uid = userIdNow()
       if (!uid || !auth.isLoggedIn) return
@@ -182,7 +181,7 @@ export default {
     }
     onMounted(() => {
       refreshSync()
-      _unsub = onSyncStateChange(() => refreshSync())
+      onSyncStateChange(() => refreshSync())
       if (auth.isLoggedIn) scheduleSync(auth, store, userIdNow(), true)
     })
     return {

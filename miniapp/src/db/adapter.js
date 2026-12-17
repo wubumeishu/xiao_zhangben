@@ -8,12 +8,9 @@
  * 数据结构：每个表一个 objectStore，主键为 id（UUID 字符串）。
  */
 
-const DB_NAME = 'xiao_zhangben'
-const DB_VERSION = 1
 const TABLES = ['ledgers', 'accounts', 'categories', 'transactions', 'budgets']
 
 // 兜底：localStorage（仅 H5 端，IndexedDB 不可用时使用）
-const LS_PREFIX = 'xzb_'
 
 // 小程序端：按表 JSON 文件（内存缓存 + 按表串行写队列）
 // 文件布局：${wx.env.USER_DATA_PATH}/xzb_db/<table>.json（上限 200MB，远超 uni.setStorage 10MB 限制）

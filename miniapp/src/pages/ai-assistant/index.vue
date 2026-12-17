@@ -291,8 +291,6 @@ export default {
       }, 50)
     }
 
-    async function onScrollToTop() {}
-
     // ── 未登录引导：展示友好文案 + 返回按钮，绝不发 /api/ai/* 请求 ──
     function pushLoginGuide() {
       messages.value.push({
@@ -662,7 +660,6 @@ export default {
       onAcctPick,
       saveEdit,
       retractRecord,
-      goBack,
     }
   },
 }

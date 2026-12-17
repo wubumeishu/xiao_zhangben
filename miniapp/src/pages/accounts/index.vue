@@ -111,19 +111,14 @@
 import { ref, computed, reactive } from 'vue'
 import { useLedgerStore } from '../../store/ledger.js'
 import { useThemeStore } from '../../store/theme.js'
-import { useAuthStore } from '../../store/auth.js'
 import { kvGet, kvSet } from '../../utils/storage.js'
 import { sortDescByOccurredAt, displayTime } from '../../utils/datetime.js'
-
-// 内置类型 + 可扩展
-const BUILTIN_TYPES = ['现金', '银行卡', '支付宝', '微信', '信用卡']
 
 export default {
   name: 'AccountsPage',
   setup() {
     const store = useLedgerStore()
     const themeStore = useThemeStore()
-    const authStore = useAuthStore()
 
     const accounts = computed(() => store.activeAccounts)
     const totalBalance = computed(() => {

@@ -55,7 +55,6 @@ export { CAT_MAP_EXPENSE, CAT_MAP_INCOME }
 // 成功 / 退款 交易状态（其余一律跳过）
 const KEEP_STATUS = new Set(['交易成功', '支付成功', '已结算', '退款成功', '退款完成'])
 
-const SKIP_STATUS_COUNT_KEYS = ['交易关闭', '等待付款', '已撤销']
 
 // ---- 编码解码 ----
 // 小程序基础库缺 TextDecoder 时降级为 UTF-8 逐字节解码（支付宝 CSV 多为 GBK/GB18030，
@@ -97,7 +96,6 @@ function decodeText(buffer) {
 
 // ---- 健壮 CSV 解析 ----
 function parseCsv(text) {
-  const lines = text.split(/\r?\n/)
   const rows = []
   let cur = []
   let field = ''
@@ -140,20 +138,6 @@ function buildColumnIndex(header) {
   const idx = {}
   const norm = (s) => cleanField(s).replace(/\s+/g, '')
   const H = header.map(norm)
-  const wanted = {
-    time: '交易时间',
-    cat: '交易分类',
-    peer: '交易对方',
-    peerAcct: '对方账号',
-    item: '商品说明',
-    io: '收支',      // 实际表头是「收/支」，规范化后可能含斜杠，下面单独匹配
-    amount: '金额',
-    payMethod: '收付款方式', // 「收/付款方式」
-    status: '交易状态',
-    orderNo: '交易订单号',
-    merchantNo: '商家订单号',
-    remark: '备注',
-  }
   H.forEach((h, i) => {
     // 时间
     if (h === '交易时间' || h === '交易日期' || h === '日期' || h === '账单时间') idx.time = i
@@ -204,7 +188,7 @@ function toLocalISO(dateStr) {
 }
 
 // note 拼接：交易对方 · 商品说明（剔除 / 与重复文本），CSV 备注非空则追加
-function buildNote(peer, item, remark, orderNo) {
+function buildNote(peer, item, remark) {
   const parts = []
   const p = cleanField(peer)
   const it = cleanField(item).replace(/^\//, '') // 支付宝商品说明常以「/」开头

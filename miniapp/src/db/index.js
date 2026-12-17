@@ -187,7 +187,6 @@ export function calcAllAccountBalances(accounts, transactions) {
 // ---- 月度汇总 ----
 export function summarizeMonth(transactions, yearMonth) {
   // yearMonth: 'YYYY-MM'
-  const prefix = yearMonth + '-'
   // 统一走 datetime 工具：兼容旧 'YYYY-MM-DD' / 新 'YYYY-MM-DDTHH:mm:ss' / 毫秒时间戳，
   // 避免升级 occurred_at 后按月统计漏算
   const filtered = transactions.filter(

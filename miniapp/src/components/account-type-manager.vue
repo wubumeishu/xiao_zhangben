@@ -57,7 +57,7 @@
 </template>
 
 <script>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive } from 'vue'
 import { useLedgerStore } from '../store/ledger.js'
 import { kvGet, kvSet } from '../utils/storage.js'
 
@@ -89,7 +89,7 @@ function saveTypes(list) {
 export default {
   name: 'AccountTypeManager',
   emits: ['close'],
-  setup(props, { emit }) {
+  setup() {
     const store = useLedgerStore()
 
     // 类型列表（localStorage 持久化）
@@ -99,8 +99,6 @@ export default {
       return store.accounts.filter((a) => a.type === name && a.deleted_at == null).length
     }
 
-    // iconBg：emoji 无颜色字段，用浅灰底
-    const bgOf = (icon) => '#F7F8FA'
 
     // 编辑
     const editingName = ref(null)

@@ -88,7 +88,7 @@
         <view class="bi-preview">
           <text class="bi-preview-title">待导入预览（前 {{ preview.length }} 条 / 共 {{ toImport.length }} 笔）</text>
           <scroll-view class="bi-preview-list" scroll-y>
-            <view v-for="(r, i) in preview" :key="r.id" class="bi-pv-item">
+            <view v-for="r in preview" :key="r.id" class="bi-pv-item">
               <text class="bi-pv-time">{{ timeLabel(r) }}</text>
               <text class="bi-pv-cat">{{ catLabel(r) }}</text>
               <text class="bi-pv-note">{{ r.note || '—' }}</text>
@@ -110,7 +110,7 @@
 </template>
 
 <script>
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useLedgerStore } from '../store/ledger.js'
 import { parseAlipayCsv } from '../utils/alipayParser.js'
 import { uuid, syncMeta } from '../db/schema.js'
@@ -287,7 +287,10 @@ export default {
       // 导入前自动补建目标账本缺失的分类（按 type+mappedCategoryName 去重，保证 100% 有分类）
       await ensureCategoriesFor(targetId)
       const items = toImport.value.map((r) => {
-        const { _alipay, mappedCategoryName, ...rest } = r // 去掉解析附加/映射字段
+        const rest = { ...r }
+        // 剔除解析附加/映射字段，避免写入本地 db
+        delete rest._alipay
+        delete rest.mappedCategoryName
         rest.ledger_id = targetId
         // 分类：解析时若目标账本已有该分类则用其 id，否则指向 ensure 后新建的 id
         rest.category_id = resolveCategoryId(r)

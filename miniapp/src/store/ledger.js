@@ -11,7 +11,7 @@
 import { defineStore } from 'pinia'
 import { db, summarizeMonth as summarizeMonthCalc } from '../db/index.js'
 import { uuid, syncMeta, seedCategories, seedAccounts } from '../db/schema.js'
-import { parseOccurredAt, monthKey, nowLocalISO } from '../utils/datetime.js'
+import { monthKey, nowLocalISO } from '../utils/datetime.js'
 
 // 本地数据变更信号（供同步引擎防抖触发）：store 增删改后 emit('dirty')
 let _dirtyListeners = new Set()
@@ -257,8 +257,8 @@ export const useLedgerStore = defineStore('ledger', {
       // 自动补全默认分类 + 账户（全部 dirty、base_version=0，随同步上云）
       await this.seedLedgerContent(rec.id)
       if (rec.is_default) this.activeLedgerId = rec.id
-      return rec
       emitDirty() // 本地变更 -> 触发同步（防抖）
+      return rec
     },
 
     /**
@@ -391,8 +391,8 @@ export const useLedgerStore = defineStore('ledger', {
       await db.put('accounts', rec)
       this.accounts.push(rec)
       this.recomputeBalances()
+      emitDirty() // 本地变更 -> 触发同步（防抖）
       return rec
-          emitDirty() // 本地变更 -> 触发同步（防抖）
     },
 
     async updateAccount(id, patch) {
@@ -429,8 +429,8 @@ export const useLedgerStore = defineStore('ledger', {
       }
       await db.put('categories', rec)
       this.categories.push(rec)
+      emitDirty() // 本地变更 -> 触发同步（防抖）
       return rec
-          emitDirty() // 本地变更 -> 触发同步（防抖）
     },
 
     async updateCategory(id, patch) {
@@ -473,8 +473,8 @@ export const useLedgerStore = defineStore('ledger', {
       await db.put('transactions', rec)
       this.transactions.push(rec)
       this.recomputeBalances()
+      emitDirty() // 本地变更 -> 触发同步（防抖）
       return rec
-          emitDirty() // 本地变更 -> 触发同步（防抖）
     },
 
     async updateTransaction(id, patch) {
@@ -531,8 +531,8 @@ export const useLedgerStore = defineStore('ledger', {
       }
       await db.put('budgets', rec)
       this.budgets.push(rec)
+      emitDirty() // 本地变更 -> 触发同步（防抖）
       return rec
-          emitDirty() // 本地变更 -> 触发同步（防抖）
     },
 
     async updateBudget(id, patch) {

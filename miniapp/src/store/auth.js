@@ -7,7 +7,6 @@ import { readAuthState, writeAuthState, clearAuthState, setAccessToken } from '.
 import * as authApi from '../api/auth.js'
 import { useThemeStore } from './theme.js'
 
-const PERSIST_KEY = 'xzb_auth'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({

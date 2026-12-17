@@ -961,7 +961,7 @@ export async function mergeLedgerIntoTarget(sourceLedgerId, targetLedgerId, { us
 }
 
 // 仅推送当前用户本地 dirty/未同步记录（融合后上云用）
-async function pushDirtyChanges(userId) {
+async function pushDirtyChanges() {
   const out = {}
   for (const table of SYNC_TABLES) {
     if (table === 'account_types') continue

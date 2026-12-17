@@ -87,7 +87,7 @@ const COLOR_OPTIONS = [
 export default {
   name: 'CategoryManager',
   emits: ['close'],
-  setup(props, { emit }) {
+  setup() {
     const store = useLedgerStore()
     const tab = ref('expense')
 

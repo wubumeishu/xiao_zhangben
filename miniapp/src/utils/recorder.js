@@ -79,7 +79,7 @@ export function requestRecordPermission() {
             success: (res) => {
               if (res.confirm) {
                 uni.openSetting({
-                  success: (sRes) => {
+                  success: () => {
                     uni.getSetting({
                       success: (setRes) => {
                         resolve(setRes.authSetting && setRes.authSetting['scope.record'] === true)
